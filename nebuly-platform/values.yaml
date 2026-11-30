@@ -22,7 +22,7 @@ backend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-backend
     pullPolicy: IfNotPresent
-    tag: "v1.130.5"
+    tag: "v1.131.5"
 
   settings:
     multiTenancyMode: "dynamic_schema"
@@ -205,7 +205,7 @@ frontend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-frontend
     pullPolicy: IfNotPresent
-    tag: "v2.15.0"
+    tag: "v2.16.5"
 
   v2:
     # -- If true, also deploy the legacy v1 frontend.
@@ -216,7 +216,7 @@ frontend:
     image:
       repository: ghcr.io/nebuly-ai/nebuly-frontend
       pullPolicy: IfNotPresent
-      tag: "v1.84.6"
+      tag: "v1.84.7"
   podAnnotations: { }
   podLabels: { }
 
@@ -435,7 +435,7 @@ ingestionWorker:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-ingestion-worker
     pullPolicy: IfNotPresent
-    tag: v1.109.1
+    tag: v1.112.0
 
   podAnnotations: { }
   podLabels: { }
@@ -748,7 +748,7 @@ primaryProcessing:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
-    tag: v1.109.1
+    tag: v1.112.0
 
   # -- Settings of the PVC used to cache AI models.
   modelsCache:
