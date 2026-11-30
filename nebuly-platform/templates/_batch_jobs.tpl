@@ -5,6 +5,12 @@
 - name: ENRICH_INTERACTION_MODEL_VERSION
   value: {{ .Values.aiModels.modelInferenceInteractions.version | quote }}
 
+# Classifier model
+- name: CLASSIFIER_MODEL_NAME
+  value: {{ .Values.aiModels.modelClassifier.name | quote }}
+- name: CLASSIFIER_MODEL_VERSION
+  value: {{ .Values.aiModels.modelClassifier.version | quote }}
+
 # Embedding model
 - name: EMBEDDING_MODEL_NAME
   value: {{ .Values.aiModels.modelEmbedding.name | quote }}

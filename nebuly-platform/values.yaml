@@ -501,7 +501,11 @@ aiModels:
 
   modelInferenceInteractions:
     name: "interaction-analyzer-7b-v2"
-    version: "46"
+    version: "47"
+
+  modelClassifier:
+    name: "decision-classifier"
+    version: "1"
 
   modelEmbedding:
     name: "embedding"
@@ -517,7 +521,7 @@ aiModels:
 
   modelPiiRemoval:
     name: "pii-removal"
-    version: "13"
+    version: "14"
 
   modelSegmentation:
     name: "segmentation"
@@ -525,7 +529,7 @@ aiModels:
 
   modelEnrichSegmentation:
     name: "enrich-segmentation"
-    version: "1"
+    version: "2"
 
   # -- Config of the AWS S3 model registry.
   # @default -- -
