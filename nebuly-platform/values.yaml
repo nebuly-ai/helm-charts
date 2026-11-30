@@ -516,10 +516,6 @@ aiModels:
     name: "embedding"
     version: "2"
 
-  modelTopicClassifier:
-    name: "multi-label-classifier"
-    version: "10"
-
   modelTierAssignment:
     name: "tier-assignor"
     version: "1"

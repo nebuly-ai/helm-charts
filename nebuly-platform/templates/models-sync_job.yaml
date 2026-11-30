@@ -45,7 +45,6 @@ spec:
             - {{ .Values.aiModels.modelInferenceInteractions.name }}:{{ .Values.aiModels.modelInferenceInteractions.version }}
             - {{ .Values.aiModels.modelClassifier.name }}:{{ .Values.aiModels.modelClassifier.version }}
             - {{ .Values.aiModels.modelEmbedding.name }}:{{ .Values.aiModels.modelEmbedding.version }}
-            - {{ .Values.aiModels.modelTopicClassifier.name }}:{{ .Values.aiModels.modelTopicClassifier.version }}
             - {{ .Values.aiModels.modelTierAssignment.name }}:{{ .Values.aiModels.modelTierAssignment.version }}
             - {{ .Values.aiModels.modelPiiRemoval.name }}:{{ .Values.aiModels.modelPiiRemoval.version }}
             - {{ .Values.aiModels.modelSegmentation.name }}:{{ .Values.aiModels.modelSegmentation.version }}
