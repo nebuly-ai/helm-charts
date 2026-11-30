@@ -22,7 +22,7 @@ backend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-backend
     pullPolicy: IfNotPresent
-    tag: "v1.130.5"
+    tag: "v1.131.7"
 
   settings:
     multiTenancyMode: "dynamic_schema"
@@ -50,6 +50,13 @@ backend:
 
     # -- If true, enable the segments feature.
     enableSegments: false
+
+    # -- ClickHouse only. If true, repartition interaction data stored in ClickHouse.
+    interactionRepartitionEnabled: true
+    # -- ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data.
+    interactionRepartitionCutoverEnabled: true
+    # -- ClickHouse only. Free-disk headroom required while repartitioning interaction data, as a multiple of the data size.
+    interactionRepartitionDiskHeadroomFactor: 1.3
 
   podAnnotations: { }
   podLabels: { }
@@ -205,7 +212,7 @@ frontend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-frontend
     pullPolicy: IfNotPresent
-    tag: "v2.15.0"
+    tag: "v2.16.5"
 
   v2:
     # -- If true, also deploy the legacy v1 frontend.
@@ -216,7 +223,7 @@ frontend:
     image:
       repository: ghcr.io/nebuly-ai/nebuly-frontend
       pullPolicy: IfNotPresent
-      tag: "v1.84.6"
+      tag: "v1.84.7"
   podAnnotations: { }
   podLabels: { }
 
@@ -435,7 +442,7 @@ ingestionWorker:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-ingestion-worker
     pullPolicy: IfNotPresent
-    tag: v1.109.1
+    tag: v1.112.0
 
   podAnnotations: { }
   podLabels: { }
@@ -501,15 +508,15 @@ aiModels:
 
   modelInferenceInteractions:
     name: "interaction-analyzer-7b-v2"
-    version: "46"
+    version: "47"
+
+  modelClassifier:
+    name: "decision-classifier"
+    version: "1"
 
   modelEmbedding:
     name: "embedding"
     version: "2"
-
-  modelTopicClassifier:
-    name: "multi-label-classifier"
-    version: "10"
 
   modelTierAssignment:
     name: "tier-assignor"
@@ -517,7 +524,7 @@ aiModels:
 
   modelPiiRemoval:
     name: "pii-removal"
-    version: "13"
+    version: "14"
 
   modelSegmentation:
     name: "segmentation"
@@ -525,7 +532,7 @@ aiModels:
 
   modelEnrichSegmentation:
     name: "enrich-segmentation"
-    version: "1"
+    version: "2"
 
   # -- Config of the AWS S3 model registry.
   # @default -- -
@@ -748,7 +755,7 @@ primaryProcessing:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
-    tag: v1.109.1
+    tag: v1.112.0
 
   # -- Settings of the PVC used to cache AI models.
   modelsCache:

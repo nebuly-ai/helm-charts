@@ -5,17 +5,17 @@
 - name: ENRICH_INTERACTION_MODEL_VERSION
   value: {{ .Values.aiModels.modelInferenceInteractions.version | quote }}
 
+# Classifier model
+- name: CLASSIFIER_MODEL_NAME
+  value: {{ .Values.aiModels.modelClassifier.name | quote }}
+- name: CLASSIFIER_MODEL_VERSION
+  value: {{ .Values.aiModels.modelClassifier.version | quote }}
+
 # Embedding model
 - name: EMBEDDING_MODEL_NAME
   value: {{ .Values.aiModels.modelEmbedding.name | quote }}
 - name: EMBEDDING_MODEL_VERSION
   value: {{ .Values.aiModels.modelEmbedding.version | quote }}
-
-# Classifier Model
-- name: CLASSIFIER_MODEL_NAME
-  value: {{ .Values.aiModels.modelTopicClassifier.name | quote }}
-- name: CLASSIFIER_MODEL_VERSION
-  value: {{ .Values.aiModels.modelTopicClassifier.version | quote }}
 
 # Tier assignment model
 - name: TIER_ASSIGNMENT_MODEL_NAME
