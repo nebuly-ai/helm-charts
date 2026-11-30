@@ -17,12 +17,6 @@
 - name: EMBEDDING_MODEL_VERSION
   value: {{ .Values.aiModels.modelEmbedding.version | quote }}
 
-# Classifier Model
-- name: CLASSIFIER_MODEL_NAME
-  value: {{ .Values.aiModels.modelTopicClassifier.name | quote }}
-- name: CLASSIFIER_MODEL_VERSION
-  value: {{ .Values.aiModels.modelTopicClassifier.version | quote }}
-
 # Tier assignment model
 - name: TIER_ASSIGNMENT_MODEL_NAME
   value: {{ .Values.aiModels.modelTierAssignment.name | quote }}
