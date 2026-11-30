@@ -55,6 +55,9 @@
 - name: LOCAL_MODEL_MICRO_BATCH_SIZE
   value: {{ .Values.ingestionWorker.settings.vLLMBatchSize | quote }}
 
+{{ include "ingestionWorker.modelProviderEnv" . }}
+{{- end -}}
+
 {{- define "primaryProcessing.shmVolumeMount" -}}
 {{- if .Values.primaryProcessing.shmSize }}
 - name: dshm
