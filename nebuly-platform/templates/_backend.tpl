@@ -197,6 +197,11 @@
 - name: CLICKHOUSE_INGESTION_BATCH_SIZE
   value: {{ .Values.clickhouse.ingestionBatchSize | quote }}
 {{- end }}
+# ClickHouse only. These flags have no effect unless ClickHouse is in use.
+- name: INTERACTION_REPARTITION_ENABLED
+  value: {{ .Values.backend.settings.interactionRepartitionEnabled | quote }}
+- name: INTERACTION_REPARTITION_CUTOVER_ENABLED
+  value: {{ .Values.backend.settings.interactionRepartitionCutoverEnabled | quote }}
 {{- if .Values.loki.enabled }}
 - name: LOKI_ENABLED
   value: "true"

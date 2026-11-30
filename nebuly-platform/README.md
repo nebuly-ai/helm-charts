@@ -338,6 +338,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.settings.enableAuditLogging | bool | `false` | If true, enable audit logging. |
 | backend.settings.enableSegments | bool | `false` | If true, enable the segments feature. |
 | backend.settings.enableUserAnonymization | bool | `false` | If true, enable the user anonymization feature. It masks user identifiers in the  database and API responses using the provided key. |
+| backend.settings.interactionRepartitionCutoverEnabled | bool | `true` | ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data. |
+| backend.settings.interactionRepartitionEnabled | bool | `true` | ClickHouse only. If true, repartition interaction data stored in ClickHouse. |
 | backend.settings.multiTenancyMode | string | `"dynamic_schema"` |  |
 | backend.settings.realTenant | string | `""` | The tenant used for the platform's internal operations. |
 | backend.settings.scriptProjectIds | list | `[]` | A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects. |

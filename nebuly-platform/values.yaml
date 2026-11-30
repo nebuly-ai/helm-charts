@@ -51,6 +51,11 @@ backend:
     # -- If true, enable the segments feature.
     enableSegments: false
 
+    # -- ClickHouse only. If true, repartition interaction data stored in ClickHouse.
+    interactionRepartitionEnabled: true
+    # -- ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data.
+    interactionRepartitionCutoverEnabled: true
+
   podAnnotations: { }
   podLabels: { }
 
