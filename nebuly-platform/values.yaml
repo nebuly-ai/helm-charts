@@ -400,6 +400,12 @@ ingestionWorker:
     entitiesBatchSize: 20000
     # -- Batch size of interactions loaded in each step of enrich interactions.
     enrichInteractionBatchSize: 10000
+    # -- Enable use of LLM (pii-removal) to remove the PII during interaction processing.
+    # Used by the backend. The ingestion worker does not read this setting.
+    enablePiiLlm: false
+    # -- List of tenants for which PII detection is enabled. Note that when given this will override the enablePiiLlm setting for the given tenants.
+    # Used by the backend. The ingestion worker does not read this setting.
+    piiEnabledTenants: [ ]
 
     # -- The maximum number of days the processing pipeline will keep the data. If set to -1, the data will not be deleted.
     # This parameter only impacts the data seen while processing the data, not the data shown in the platform.
