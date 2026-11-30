@@ -103,6 +103,9 @@ data:
       {{- if not (empty .Values.frontend.customIntentConfig) }}
       customIntentConfig: {{ .Values.frontend.customIntentConfig | toJson }},
       {{- end }}
+      chartCache: {
+        enabled: {{ .Values.redis.enabled }},
+      },
       flags: {
         translations: {{ include "featureTranslationsEnabled" . }},
         conversations: true,
