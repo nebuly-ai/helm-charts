@@ -202,6 +202,8 @@
   value: {{ .Values.backend.settings.interactionRepartitionEnabled | quote }}
 - name: INTERACTION_REPARTITION_CUTOVER_ENABLED
   value: {{ .Values.backend.settings.interactionRepartitionCutoverEnabled | quote }}
+- name: INTERACTION_REPARTITION_DISK_HEADROOM_FACTOR
+  value: {{ .Values.backend.settings.interactionRepartitionDiskHeadroomFactor | quote }}
 {{- if .Values.loki.enabled }}
 - name: LOKI_ENABLED
   value: "true"

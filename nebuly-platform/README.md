@@ -296,7 +296,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.fullnameOverride | string | `""` |  |
 | backend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | backend.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-backend"` |  |
-| backend.image.tag | string | `"v1.131.5"` |  |
+| backend.image.tag | string | `"v1.131.7"` |  |
 | backend.ingress.annotations | object | `{}` |  |
 | backend.ingress.className | string | `""` |  |
 | backend.ingress.enabled | bool | `false` |  |
@@ -339,6 +339,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.settings.enableSegments | bool | `false` | If true, enable the segments feature. |
 | backend.settings.enableUserAnonymization | bool | `false` | If true, enable the user anonymization feature. It masks user identifiers in the  database and API responses using the provided key. |
 | backend.settings.interactionRepartitionCutoverEnabled | bool | `true` | ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data. |
+| backend.settings.interactionRepartitionDiskHeadroomFactor | float | `1.3` | ClickHouse only. Free-disk headroom required while repartitioning interaction data, as a multiple of the data size. |
 | backend.settings.interactionRepartitionEnabled | bool | `true` | ClickHouse only. If true, repartition interaction data stored in ClickHouse. |
 | backend.settings.multiTenancyMode | string | `"dynamic_schema"` |  |
 | backend.settings.realTenant | string | `""` | The tenant used for the platform's internal operations. |
