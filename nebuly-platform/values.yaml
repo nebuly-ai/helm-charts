@@ -22,7 +22,7 @@ backend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-backend
     pullPolicy: IfNotPresent
-    tag: "v1.131.8"
+    tag: "v1.132.3"
 
   settings:
     multiTenancyMode: "dynamic_schema"
@@ -2049,7 +2049,7 @@ mcpServer:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-mcp-server
     pullPolicy: IfNotPresent
-    tag: "v0.5.0"
+    tag: "v0.6.6"
 
   # -- Service of the MCP server deployment.
   service:
