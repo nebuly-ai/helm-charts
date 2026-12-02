@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.113.0
+
+### Features
+* AI-generated content marking (EU AI Act, Article 50(2)): responses that return AI-generated text now carry a machine-readable `"ai_generated": true`. The key is omitted when a response has no AI-generated text; it is never `false`.
+  - Backend: AI summaries, interaction details and lists, conversations, aggregates, charts, reports and the external API mark the text written by the platform's models, including the interaction `user_query`.
+  - Slack bot: answers carry `ai_generated` as the block identifier of their first block and, when posted as regular messages, in their message metadata.
+* Bump backend to v1.133.1, frontend to v2.17.2, legacy v1 frontend to v1.84.8, tenant registry to v1.29.1, MCP server to v0.7.1 and Slack bot to v1.0.6.
+
+### Breaking changes
+* `POST /api/v1/export-csv` now returns an object, `{"job_id": "..."}`, instead of the bare job id, with `"ai_generated": true` when the export contains AI-generated text. The frontend, legacy v1 frontend and MCP server in this release read the new shape, so upgrade them together with the backend. Clients that call the endpoint directly must read `job_id`.
+
 ## v1.92.13
 
 ### Features
