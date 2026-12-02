@@ -252,6 +252,16 @@ spec:
                   key: {{ .Values.mcpServer.oauthClient.existingSecret.key | default "client-secret" }}
             - name: "MCP_RESOURCE_URL"
               value: {{ .Values.mcpServer.apiEndpoint | quote }}
+            {{- if .Values.nebulyAgent.enabled }}
+            # Nebuly Agent: the only client allowed to exchange a platform token for an MCP token.
+            - name: "NEBULY_AGENT_CLIENT_ID"
+              value: {{ include "nebulyAgent.oauthClientId" . | quote }}
+            - name: "NEBULY_AGENT_CLIENT_SECRET"
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nebulyAgent.oauthClientSecretName" . }}
+                  key: {{ include "nebulyAgent.oauthClientSecretKey" . }}
+            {{- end }}
             {{- end }}
             - name: "NEBULY_API_KEY"
               valueFrom:

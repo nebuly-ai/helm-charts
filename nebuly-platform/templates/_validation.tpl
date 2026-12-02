@@ -74,6 +74,13 @@
 {{- $messages = append $messages (include "chart.validateValues.slackBot.publicUrl" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.slackBot.authorizationServer" .) -}}
 {{- end -}}
+{{/* Nebuly Agent */}}
+{{- if .Values.nebulyAgent.enabled -}}
+{{- $messages = append $messages (include "chart.validateValues.nebulyAgent.publicUrl" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.nebulyAgent.mcpServer" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.nebulyAgent.frontendRootUrl" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.nebulyAgent.modelProvider" .) -}}
+{{- end -}}
 {{/* ClickHouse */}}
 {{- if .Values.clickhouse.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.replicas" .) -}}
@@ -467,6 +474,37 @@ values: slackBot.publicUrl
 {{- if empty .Values.frontend.rootUrl -}}
 values: frontend.rootUrl
   `frontend.rootUrl` is required when `slackBot.enabled` is true. OAuth discovery is served on the frontend host.
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.nebulyAgent.publicUrl" -}}
+{{- if empty .Values.nebulyAgent.publicUrl -}}
+values: nebulyAgent.publicUrl
+  `publicUrl` is required when `nebulyAgent.enabled` is true. The frontend calls the agent at this URL, which must end with `/agent`.
+{{- else if not (hasSuffix "/agent" (trimSuffix "/" .Values.nebulyAgent.publicUrl)) -}}
+values: nebulyAgent.publicUrl
+  `publicUrl` must end with `/agent`, the path the agent is served at (e.g. `https://backend.example.com/agent`).
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.nebulyAgent.mcpServer" -}}
+{{- if or (not .Values.mcpServer.enabled) (empty .Values.mcpServer.apiEndpoint) -}}
+values: mcpServer.enabled, mcpServer.apiEndpoint
+  The Nebuly Agent answers through the MCP server: `mcpServer.enabled` must be true and `mcpServer.apiEndpoint` set when `nebulyAgent.enabled` is true.
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.nebulyAgent.frontendRootUrl" -}}
+{{- if empty .Values.frontend.rootUrl -}}
+values: frontend.rootUrl
+  `frontend.rootUrl` is required when `nebulyAgent.enabled` is true. The agent allows CORS requests from it.
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.nebulyAgent.modelProvider" -}}
+{{- if .Values.google.enabled -}}
+values: google.enabled
+  The Nebuly Agent supports OpenAI and Azure OpenAI only. Disable `nebulyAgent` or use `openAi` as the model provider.
 {{- end -}}
 {{- end -}}
 

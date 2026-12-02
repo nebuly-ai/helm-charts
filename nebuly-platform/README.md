@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.112.2](https://img.shields.io/badge/Version-1.112.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.113.0](https://img.shields.io/badge/Version-1.113.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -233,7 +233,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | auth.google.roleMapping | string | `""` | The mapping between Nebuly roles and Google groups. Example: "viewer:<viewer-group-email>,admin: <admin-group-email>,member: <member-group-email>" |
 | auth.image.pullPolicy | string | `"IfNotPresent"` |  |
 | auth.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-tenant-registry"` |  |
-| auth.image.tag | string | `"v1.28.5"` |  |
+| auth.image.tag | string | `"v1.29.1"` |  |
 | auth.ingress | object | - | Ingress configuration for the login endpoints. |
 | auth.jwtSigningKey | string | `""` | Private RSA Key used for signing JWT tokens. Required only if not using an existing secret (see auth.existingSecret value below). |
 | auth.ldap | object | `{"activeDirectoryRoot":"","adminPassword":"","adminUsername":"","attributeMapping":"","enabled":false,"existingSecret":{"adminPasswordKey":"","adminUsernameKey":"","name":""},"groupObjectClass":"","host":"","port":"389","roleMapping":"","searchBase":"","userSearchFilter":""}` | LDAP authentication configuration. |
@@ -618,7 +618,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | mcpServer.apiEndpoint | string | `""` | The API endpoint of the MCP server. This is the URL used by the MCP clients to connect to the server |
 | mcpServer.enabled | bool | `false` | If True, deploy the MCP server. |
 | mcpServer.fullnameOverride | string | `""` |  |
-| mcpServer.image | object | `{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-mcp-server","tag":"v0.6.6"}` | The image to use for the MCP server deployment. |
+| mcpServer.image | object | `{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-mcp-server","tag":"v0.7.1"}` | The image to use for the MCP server deployment. |
 | mcpServer.ingress.annotations | object | `{}` |  |
 | mcpServer.ingress.className | string | `""` |  |
 | mcpServer.ingress.enabled | bool | `false` |  |
@@ -650,6 +650,42 @@ The command removes all the Kubernetes components associated with the chart and 
 | monitoring.schedule | string | `"0 22 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
 | monitoring.timezone | string | `""` | The timezone of the CronJob. If not provided, the default timezone of the Kubernetes cluster will be used. |
 | namespaceOverride | string | `""` | Override the namespace. |
+| nebulyAgent.enabled | bool | `false` | If true, deploy the Nebuly Agent, the in-app chat assistant. Requires `mcpServer.enabled` and OpenAI or Azure OpenAI (`openAi`) as the model provider. |
+| nebulyAgent.extraEnv | list | `[]` | Additional environment variables for the agent container. |
+| nebulyAgent.fullnameOverride | string | `""` |  |
+| nebulyAgent.historyRetentionDays | int | `30` | Days a conversation is kept after its last message. |
+| nebulyAgent.image.pullPolicy | string | `"IfNotPresent"` |  |
+| nebulyAgent.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-agent"` |  |
+| nebulyAgent.image.tag | string | `"v1.0.1"` |  |
+| nebulyAgent.ingress | object | - | Ingress for the agent. The agent is served at `/agent`, with no path rewrite. The agent streams its answers (Server-Sent Events) and accepts uploaded files in JSON bodies up to 5 MiB: depending on your ingress controller you may need annotations to disable response buffering and raise the request body limit (for ingress-nginx: `nginx.ingress.kubernetes.io/proxy-buffering: "off"` and `nginx.ingress.kubernetes.io/proxy-body-size: 5m`). |
+| nebulyAgent.logLevel | string | `"INFO"` |  |
+| nebulyAgent.modelTier | int | `1` | Which of the `openAi` model deployments (1, 2 or 3) answers in the chat. |
+| nebulyAgent.monthlyTokenQuota | int | `2400000` | Input plus output tokens one user can spend in one UTC month. |
+| nebulyAgent.nodeSelector | object | `{}` |  |
+| nebulyAgent.oauthClient | object | - | OAuth client the agent uses to exchange the user token for an MCP token at the auth service. |
+| nebulyAgent.oauthClient.clientSecret | string | `""` | Optional explicit client secret (discouraged to set directly in values; prefer an existing Secret). |
+| nebulyAgent.oauthClient.createSecret | bool | `true` | If true, create a Secret holding the agent OAuth client secret. The Secret value is generated once and then kept stable across upgrades via `lookup`. |
+| nebulyAgent.oauthClient.existingSecret.key | string | `"client-secret"` | Key within the Secret that holds the client secret. |
+| nebulyAgent.oauthClient.existingSecret.name | string | `""` | If set, use an existing Secret instead of the chart-managed one. Can be templated. |
+| nebulyAgent.podAnnotations | object | `{}` |  |
+| nebulyAgent.podLabels | object | `{}` |  |
+| nebulyAgent.podSecurityContext.runAsNonRoot | bool | `true` |  |
+| nebulyAgent.podSecurityContext.runAsUser | int | `1000` |  |
+| nebulyAgent.publicUrl | string | `""` | Public URL of the agent, used by the frontend. Must end with `/agent`, the path the agent is served at (e.g. `https://backend.example.com/agent`). |
+| nebulyAgent.reasoningEffort | string | `"high"` | Reasoning effort of the model: `minimal`, `low`, `medium` or `high`. Higher effort gives better answers but slower responses. |
+| nebulyAgent.replicaCount | int | `1` |  |
+| nebulyAgent.resources.limits.memory | string | `"800Mi"` |  |
+| nebulyAgent.resources.requests.cpu | string | `"100m"` |  |
+| nebulyAgent.resources.requests.memory | string | `"300Mi"` |  |
+| nebulyAgent.schema | string | `"in_app_agent"` | Schema of the analytic database where the agent stores the chat history. It is created and migrated by the agent at startup. |
+| nebulyAgent.securityContext.allowPrivilegeEscalation | bool | `false` |  |
+| nebulyAgent.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
+| nebulyAgent.securityContext.runAsNonRoot | bool | `true` |  |
+| nebulyAgent.sentry | object | `{"dsn":"","enabled":false,"environment":""}` | Settings of the Sentry integration. |
+| nebulyAgent.service.port | int | `80` |  |
+| nebulyAgent.service.type | string | `"ClusterIP"` |  |
+| nebulyAgent.timeoutSeconds | int | `90` | Maximum time in seconds for one answer. |
+| nebulyAgent.tolerations | list | `[]` |  |
 | openAi | object | - | Optional configuration for the OpenAI integration. If enabled, the specified models on the OpenAI resource will be used to process the collected data. Both OpenAI and Azure OpenAI are supported. |
 | openAi.apiKey | string | `""` | The primary API Key of the OpenAI resource, used for authentication. To be provided only when not using an existing secret (see openAi.existingSecret value below). |
 | openAi.apiVersion | string | `"2025-03-01-preview"` | The version of the APIs to use. Used only for Azure OpenAI. |

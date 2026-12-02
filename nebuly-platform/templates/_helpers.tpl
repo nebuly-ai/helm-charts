@@ -610,3 +610,43 @@ app.kubernetes.io/component: nebuly-slack-bot
 {{- end -}}
 {{- end }}
 
+
+{{/*
+*********************************************************************
+* Nebuly Agent
+*********************************************************************
+*/}}
+
+{{- define "nebulyAgent.labels" -}}
+{{- include "nebulyAgent.selectorLabels" . }}
+{{- end }}
+
+{{- define "nebulyAgent.selectorLabels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+app.kubernetes.io/component: nebuly-agent
+{{- end }}
+
+{{- define "nebulyAgent.fullname" -}}
+{{- if .Values.nebulyAgent.fullnameOverride }}
+{{- .Values.nebulyAgent.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name "agent" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+
+{{/* Client ID of the agent in the tenant registry, used for the RFC 8693 token exchange. */}}
+{{- define "nebulyAgent.oauthClientId" -}}
+nebuly-agent
+{{- end }}
+
+{{- define "nebulyAgent.oauthClientSecretName" -}}
+{{- if .Values.nebulyAgent.oauthClient.existingSecret.name -}}
+{{- tpl .Values.nebulyAgent.oauthClient.existingSecret.name . -}}
+{{- else -}}
+{{- printf "%s-oauth-client" (include "nebulyAgent.fullname" .) -}}
+{{- end -}}
+{{- end }}
+
+{{- define "nebulyAgent.oauthClientSecretKey" -}}
+{{- .Values.nebulyAgent.oauthClient.existingSecret.key | default "client-secret" -}}
+{{- end }}

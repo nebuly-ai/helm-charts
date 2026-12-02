@@ -1,0 +1,20 @@
+{{- if .Values.nebulyAgent.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nebulyAgent.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "nebulyAgent.labels" . | nindent 4 }}
+  annotations:
+    {{- include "nebuly-platform.annotations" . | nindent 4 }}
+spec:
+  type: {{ .Values.nebulyAgent.service.type }}
+  ports:
+    - port: {{ .Values.nebulyAgent.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "nebulyAgent.selectorLabels" . | nindent 4 }}
+{{- end }}

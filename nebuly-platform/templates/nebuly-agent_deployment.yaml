@@ -1,0 +1,162 @@
+{{- if .Values.nebulyAgent.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nebulyAgent.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "nebulyAgent.labels" . | nindent 4 }}
+  annotations:
+    {{- include "nebuly-platform.annotations" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.nebulyAgent.replicaCount }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      {{- include "nebulyAgent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.nebulyAgent.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "nebulyAgent.labels" . | nindent 8 }}
+        {{- with .Values.nebulyAgent.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.nebulyAgent.podSecurityContext | nindent 8 }}
+      containers:
+        - name: nebuly-agent
+          securityContext:
+            {{- toYaml .Values.nebulyAgent.securityContext | nindent 12 }}
+          image: "{{ .Values.nebulyAgent.image.repository }}:{{ .Values.nebulyAgent.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.nebulyAgent.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8095
+              protocol: TCP
+          env:
+            # Server
+            - name: ENV
+              value: "prod"
+            - name: SERVER_HOST
+              value: "0.0.0.0"
+            - name: SERVER_PORT
+              value: "8095"
+            - name: LOG_LEVEL
+              value: {{ .Values.nebulyAgent.logLevel | quote }}
+            # The API is mounted under /agent, the path the Ingress routes, so no rewrite is needed.
+            - name: ROOT_PATH
+              value: "/agent"
+            - name: CORS_ALLOWED_ORIGINS
+              value: {{ include "frontend.corsOrigins" . | fromJsonArray | join "," | quote }}
+            # Identity: the caller's tenant-registry token is exchanged for an MCP token (RFC 8693).
+            - name: TOKEN_SOURCE
+              value: "registry"
+            - name: TENANT_REGISTRY_URL
+              value: {{ include "authService.url" . | quote }}
+            - name: AGENT_CLIENT_ID
+              value: {{ include "nebulyAgent.oauthClientId" . | quote }}
+            - name: AGENT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "nebulyAgent.oauthClientSecretName" . }}
+                  key: {{ include "nebulyAgent.oauthClientSecretKey" . }}
+            # Internal services
+            - name: MCP_SERVER_URL
+              value: {{ .Values.mcpServer.apiEndpoint | quote }}
+            - name: BACKEND_URL
+              value: {{ include "backend.url" . | quote }}
+            - name: REAL_TENANT
+              value: {{ .Values.backend.settings.realTenant | quote }}
+            # Model: the same provider and deployments the backend uses.
+            - name: API_MODEL_PROVIDER
+              value: {{ include "nebuly.apiModelProvider" . | quote }}
+            - name: TIER1_MODEL_DEPLOYMENT
+              value: {{ include "nebuly.tier1ModelDeployment" . | quote }}
+            - name: TIER2_MODEL_DEPLOYMENT
+              value: {{ include "nebuly.tier2ModelDeployment" . | quote }}
+            - name: TIER3_MODEL_DEPLOYMENT
+              value: {{ include "nebuly.tier3ModelDeployment" . | quote }}
+            - name: AGENT_MODEL_TIER
+              value: {{ .Values.nebulyAgent.modelTier | quote }}
+            - name: LLM_REASONING_EFFORT
+              value: {{ .Values.nebulyAgent.reasoningEffort | quote }}
+            - name: AGENT_TIMEOUT_SECONDS
+              value: {{ .Values.nebulyAgent.timeoutSeconds | quote }}
+            - name: AGENT_MONTHLY_TOKEN_QUOTA
+              value: {{ .Values.nebulyAgent.monthlyTokenQuota | int64 | quote }}
+            - name: OPENAI_BASE_URL
+              value: {{ .Values.openAi.endpoint | quote }}
+            - name: OPENAI_API_VERSION
+              value: {{ .Values.openAi.apiVersion | quote }}
+            - name: OPENAI_ORGANIZATION
+              value: ""
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ (tpl .Values.openAi.existingSecret.name . ) | default (include "backend.fullname" .) }}
+                  key: {{ .Values.openAi.existingSecret.apiKey | default "openai-api-key" }}
+            # Chat history: the analytics Postgres the backend uses, in the agent's own schema.
+            - name: ANALYTICS_SERVER
+              value: {{ .Values.analyticDatabase.server | quote }}
+            - name: ANALYTICS_DB
+              value: {{ .Values.analyticDatabase.name | quote }}
+            - name: ANALYTICS_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ (tpl .Values.analyticDatabase.existingSecret.name . ) | default (include "backend.fullname" .) }}
+                  key: {{ .Values.analyticDatabase.existingSecret.userKey | default "analytic-database-user" }}
+            - name: ANALYTICS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ (tpl .Values.analyticDatabase.existingSecret.name . ) | default (include "backend.fullname" .) }}
+                  key: {{ .Values.analyticDatabase.existingSecret.passwordKey | default "analytic-database-password" }}
+            - name: AGENT_SCHEMA_NAME
+              value: {{ .Values.nebulyAgent.schema | quote }}
+            # Migrations run at startup under a Postgres advisory lock, safe with several replicas.
+            - name: RUN_MIGRATIONS
+              value: "true"
+            - name: HISTORY_RETENTION_DAYS
+              value: {{ .Values.nebulyAgent.historyRetentionDays | quote }}
+            # Sentry
+            - name: SENTRY_ENABLED
+              value: {{ .Values.nebulyAgent.sentry.enabled | quote }}
+            - name: SENTRY_DSN
+              value: {{ .Values.nebulyAgent.sentry.dsn | quote }}
+            - name: SENTRY_ENVIRONMENT
+              value: {{ .Values.nebulyAgent.sentry.environment | quote }}
+            {{- with .Values.nebulyAgent.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.nebulyAgent.resources | nindent 12 }}
+      {{- with .Values.nebulyAgent.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nebulyAgent.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

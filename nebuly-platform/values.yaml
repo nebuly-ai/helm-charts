@@ -1244,7 +1244,7 @@ auth:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-tenant-registry
     pullPolicy: IfNotPresent
-    tag: "v1.28.5"
+    tag: "v1.29.1"
 
   podAnnotations: { }
   podLabels: { }
@@ -2049,7 +2049,7 @@ mcpServer:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-mcp-server
     pullPolicy: IfNotPresent
-    tag: "v0.6.6"
+    tag: "v0.7.1"
 
   # -- Service of the MCP server deployment.
   service:
@@ -2226,5 +2226,89 @@ slackBot:
   resources:
     requests:
       memory: 350Mi
+    limits:
+      memory: 800Mi
+
+nebulyAgent:
+  # -- If true, deploy the Nebuly Agent, the in-app chat assistant.
+  # Requires `mcpServer.enabled` and OpenAI or Azure OpenAI (`openAi`) as the model provider.
+  enabled: false
+  fullnameOverride: ""
+  # -- Public URL of the agent, used by the frontend. Must end with `/agent`,
+  # the path the agent is served at (e.g. `https://backend.example.com/agent`).
+  publicUrl: ""
+  # -- Ingress for the agent. The agent is served at `/agent`, with no path rewrite.
+  # The agent streams its answers (Server-Sent Events) and accepts uploaded files in JSON bodies up to 5 MiB:
+  # depending on your ingress controller you may need annotations to disable response buffering and
+  # raise the request body limit (for ingress-nginx: `nginx.ingress.kubernetes.io/proxy-buffering: "off"`
+  # and `nginx.ingress.kubernetes.io/proxy-body-size: 5m`).
+  # @default -- -
+  ingress:
+    enabled: false
+    className: ""
+    annotations: { }
+    hosts:
+      - host: chart-example.local
+    tls: [ ]
+  image:
+    repository: ghcr.io/nebuly-ai/nebuly-agent
+    pullPolicy: IfNotPresent
+    tag: "v1.0.1"
+  replicaCount: 1
+  service:
+    type: ClusterIP
+    port: 80
+  logLevel: "INFO"
+  # -- Which of the `openAi` model deployments (1, 2 or 3) answers in the chat.
+  modelTier: 1
+  # -- Reasoning effort of the model: `minimal`, `low`, `medium` or `high`.
+  # Higher effort gives better answers but slower responses.
+  reasoningEffort: "high"
+  # -- Maximum time in seconds for one answer.
+  timeoutSeconds: 90
+  # -- Input plus output tokens one user can spend in one UTC month.
+  monthlyTokenQuota: 2400000
+  # -- Days a conversation is kept after its last message.
+  historyRetentionDays: 30
+  # -- Schema of the analytic database where the agent stores the chat history.
+  # It is created and migrated by the agent at startup.
+  schema: "in_app_agent"
+  # -- OAuth client the agent uses to exchange the user token for an MCP token at the auth service.
+  # @default -- -
+  oauthClient:
+    # -- If true, create a Secret holding the agent OAuth client secret.
+    # The Secret value is generated once and then kept stable across upgrades via `lookup`.
+    createSecret: true
+    # -- Optional explicit client secret (discouraged to set directly in values; prefer an existing Secret).
+    clientSecret: ""
+    existingSecret:
+      # -- If set, use an existing Secret instead of the chart-managed one. Can be templated.
+      name: ""
+      # -- Key within the Secret that holds the client secret.
+      key: "client-secret"
+  # -- Settings of the Sentry integration.
+  sentry:
+    enabled: false
+    dsn: ""
+    environment: ""
+  # -- Additional environment variables for the agent container.
+  extraEnv: [ ]
+  podAnnotations: { }
+  podLabels: { }
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+  nodeSelector: { }
+  tolerations: [ ]
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - "ALL"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 300Mi
     limits:
       memory: 800Mi

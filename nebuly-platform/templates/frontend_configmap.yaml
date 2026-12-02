@@ -67,6 +67,9 @@ data:
       authApiUrl: {{ .Values.frontend.authApiUrl | quote }},
       oauthApiUrl: {{ printf "%s/oauth" .Values.frontend.authApiUrl | quote }},
       slackBotUrl: {{ .Values.slackBot.publicUrl | quote }},
+      {{- if .Values.nebulyAgent.enabled }}
+      agentApiUrl: {{ .Values.nebulyAgent.publicUrl | trimSuffix "/" | quote }},
+      {{- end }}
       {{- if .Values.frontend.v2.enabled }}
       newUrl: {{ .Values.frontend.rootUrl | quote }},
       legacyUrl: {{ include "frontend.v2.url" . | quote }},
