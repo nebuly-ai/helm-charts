@@ -12,6 +12,7 @@ These apply only if `loki.enabled` is true (the default).
 * Logs that Loki already moved to MinIO are not readable after the upgrade. Loki keeps logs for 15 days, so this only affects older entries in the admin log export. Logs not yet moved (still in the Loki write-ahead log) are kept.
 * `loki.deploymentMode` is now `Monolithic`, the new name of `SingleBinary`. With filesystem storage `loki.singleBinary.replicas` must stay 1. For more replicas, configure object storage first.
 * For a custom `loki.singleBinary.persistence.size`, see the `statefulSetRecreateJob` notes in the Loki chart: the size of an existing volume cannot change in place.
+* On clusters without a default StorageClass, set `loki.singleBinary.persistence.storageClass` (for example `gp3-csi` on EKS). Otherwise the Loki volume stays `Pending` with `no persistent volumes available for this claim and no storage class is set`. If that already happened, delete the `<release>-loki` StatefulSet and its `storage-<release>-loki-0` claim before upgrading again with the StorageClass set: the volume template of an existing StatefulSet cannot change in place.
 
 Upgrade steps:
 1. Remove `loki.minio` and `loki.bloomCompactor` from your values, if present.
