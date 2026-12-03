@@ -1,0 +1,298 @@
+suite: clickhouse installation
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ch_installation.yaml
+tests:
+  - it: is not rendered when clickhouse is disabled
+    set:
+      clickhouse.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a ClickHouseInstallation with defaults
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ClickHouseInstallation
+      - isAPIVersion:
+          of: clickhouse.altinity.com/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-clickhouse
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: clickhouse
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: nebuly
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+
+  - it: honours namespaceOverride and extra annotations
+    set:
+      clickhouse.enabled: true
+      namespaceOverride: custom-ns
+      annotations:
+        team: data
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: custom-ns
+      - equal:
+          path: metadata.annotations.team
+          value: data
+
+  - it: configures a single shard with the requested replicas
+    set:
+      clickhouse.enabled: true
+      clickhouse.replicas: 3
+      clickhouse.keeper.enabled: true
+    asserts:
+      - equal:
+          path: spec.configuration.clusters[0].name
+          value: default
+      - equal:
+          path: spec.configuration.clusters[0].layout.shardsCount
+          value: 1
+      - equal:
+          path: spec.configuration.clusters[0].layout.replicasCount
+          value: 3
+      - equal:
+          path: spec.configuration.clusters[0].templates
+          value:
+            podTemplate: clickhouse-server
+            volumeClaimTemplate: data
+
+  - it: does not configure zookeeper when keeper is disabled
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - notExists:
+          path: spec.configuration.zookeeper
+
+  - it: points zookeeper to the keeper service when keeper is enabled
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - equal:
+          path: spec.configuration.zookeeper.nodes
+          value:
+            - host: keeper-nebuly-clickhouse
+              port: 2181
+
+  - it: configures the nebuly and backups users
+    set:
+      clickhouse.enabled: true
+      clickhouse.auth.nebulyUser.username: admin
+      clickhouse.auth.nebulyUser.password: admin-pw
+      clickhouse.auth.backupsUser.username: bkp
+      clickhouse.auth.backupsUser.password: bkp-pw
+    asserts:
+      - equal:
+          path: spec.configuration.users["admin/password"]
+          value: admin-pw
+      - equal:
+          path: spec.configuration.users["admin/named_collection_control"]
+          value: 1
+      - equal:
+          path: spec.configuration.users["admin/networks/ip"]
+          value: ["::/0"]
+      - equal:
+          path: spec.configuration.users["bkp/password"]
+          value: bkp-pw
+      - equal:
+          path: spec.configuration.users["bkp/networks/ip"]
+          value: ["::/0"]
+
+  - it: sets server settings from values
+    set:
+      clickhouse.enabled: true
+      clickhouse.maxServerMemoryUsageToRamRatio: "0.5"
+      clickhouse.logLevel: debug
+    asserts:
+      - equal:
+          path: spec.configuration.settings.max_server_memory_usage_to_ram_ratio
+          value: "0.5"
+      - equal:
+          path: spec.configuration.settings["logger/level"]
+          value: debug
+      - equal:
+          path: spec.configuration.settings["text_log/ttl"]
+          value: event_date + INTERVAL 1 DAY
+
+  - it: configures the clickhouse server container
+    set:
+      clickhouse.enabled: true
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: test-tag
+      clickhouse.image.pullPolicy: Always
+      clickhouse.databaseName: mydb
+      serviceAccount.name: nebuly-sa
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].name
+          value: clickhouse-server
+      - equal:
+          path: spec.templates.podTemplates[0].spec.serviceAccountName
+          value: nebuly-sa
+      - lengthEqual:
+          path: spec.templates.podTemplates[0].spec.containers
+          count: 1
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].name
+          value: clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          value: registry.example.com/clickhouse:test-tag
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].imagePullPolicy
+          value: Always
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: CLICKHOUSE_DB
+            value: mydb
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /var/lib/clickhouse
+
+  - it: uses the default image repository
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          pattern: ^clickhouse/clickhouse-server:.+$
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: sets prometheus scrape annotations on the pod template
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.annotations["prometheus.io/scrape"]
+          value: "true"
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.annotations["clickhouse.backup/port"]
+          value: "7171"
+
+  - it: applies resources
+    set:
+      clickhouse.enabled: true
+      clickhouse.resources:
+        limits:
+          memory: 8Gi
+        requests:
+          cpu: 2
+          memory: 4Gi
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].resources
+          value:
+            limits:
+              memory: 8Gi
+            requests:
+              cpu: 2
+              memory: 4Gi
+
+  - it: omits resources, tolerations and affinity when empty
+    set:
+      clickhouse.enabled: true
+      clickhouse.resources: null
+    asserts:
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.containers[0].resources
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.tolerations
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.affinity
+
+  - it: applies tolerations and affinity
+    set:
+      clickhouse.enabled: true
+      clickhouse.tolerations:
+        - key: dedicated
+          operator: Equal
+          value: clickhouse
+          effect: NoSchedule
+      clickhouse.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: [clickhouse]
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.tolerations
+          value:
+            - key: dedicated
+              operator: Equal
+              value: clickhouse
+              effect: NoSchedule
+      - equal:
+          path: spec.templates.podTemplates[0].spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key
+          value: pool
+
+  - it: adds extra volume mounts to the server container
+    set:
+      clickhouse.enabled: true
+      clickhouse.volumeMounts:
+        - name: extra
+          mountPath: /etc/extra
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /etc/extra
+
+  - it: configures the data volume claim template
+    set:
+      clickhouse.enabled: true
+      clickhouse.storage.size: 256Gi
+      clickhouse.storage.storageClassName: fast-ssd
+    asserts:
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].name
+          value: data
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.storageClassName
+          value: fast-ssd
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 256Gi
+
+  - it: does not add the backup sidecar when backups are disabled
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - notContains:
+          path: spec.templates.podTemplates[0].spec.containers
+          any: true
+          content:
+            name: clickhouse-backup

@@ -1,0 +1,204 @@
+suite: monitoring cronjob
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - monitoring_cronjob.yaml
+tests:
+  - it: is disabled by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the monitoring CronJob when enabled
+    set:
+      monitoring.enabled: true
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: job-monitoring
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.schedule
+          value: 0 22 * * *
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 1
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 3600
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-monitoring:.+$
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: honours schedule, backoff, deadline and image settings
+    set:
+      monitoring.enabled: true
+      monitoring.schedule: "0 6 * * *"
+      monitoring.backoffLimit: 4
+      monitoring.activeDeadlineSeconds: 120
+      monitoring.image.repository: registry.example.com/monitoring
+      monitoring.image.tag: v1.0.0
+      monitoring.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: 0 6 * * *
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 4
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 120
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/monitoring:v1.0.0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the customer name when set
+    set:
+      monitoring.enabled: true
+      monitoring.customerName: Example Customer
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_NAME
+            value: Example Customer
+
+  - it: reads the customer name from the chart telemetry secret when credentials are set
+    set:
+      monitoring.enabled: true
+      telemetry.tenant: example-tenant
+      telemetry.apiKey: example-key
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_NAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+
+  - it: reads the customer name from the existing telemetry secret otherwise
+    set:
+      monitoring.enabled: true
+      telemetry.existingSecret.name: "{{ .Release.Name }}-telemetry"
+      telemetry.existingSecret.tenantKey: tenant
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_NAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: tenant
+
+  - it: sets proxy and job filters, extra env and the worker env
+    set:
+      monitoring.enabled: true
+      monitoring.proxyUrl: http://proxy.example.com:3128
+      monitoring.excludeJobs: job-a,job-b
+      monitoring.includeJobs: job-c
+      monitoring.env:
+        - name: MY_ENV_VAR
+          value: my-value
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: PROXY_URL
+            value: http://proxy.example.com:3128
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: EXCLUDE_JOBS
+            value: job-a,job-b
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: INCLUDE_JOBS
+            value: job-c
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_SERVER
+            value: postgres.example.com
+
+  - it: applies pod settings, resources and scheduling
+    set:
+      monitoring.enabled: true
+      imagePullSecrets:
+        - name: regcred
+      monitoring.podAnnotations:
+        example.com/annotation: "yes"
+      monitoring.podLabels:
+        team: ops
+      monitoring.podSecurityContext:
+        runAsUser: 1000
+      monitoring.securityContext:
+        readOnlyRootFilesystem: true
+      monitoring.resources:
+        limits:
+          memory: 1Gi
+      monitoring.nodeSelector:
+        pool: system
+      monitoring.tolerations:
+        - key: dedicated
+          operator: Exists
+      monitoring.affinity:
+        podAntiAffinity: {}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.team
+          value: ops
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector.pool
+          value: system
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.jobTemplate.spec.template.spec.affinity
+  # Not covered: monitoring.schedule is rendered unquoted, so a schedule that
+  # starts with "*" (for example "*/30 * * * *") produces invalid YAML, and
+  # monitoring.timezone is never rendered.

@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  Lint:
+    uses: ./.github/workflows/lint.yaml
+    # A called workflow cannot get more permissions than its caller grants.
+    permissions:
+      contents: read
+      statuses: write
+
+  Test:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up chart tools
+        uses: ./.github/actions/setup-chart-tools
+
+      # nebuly-platform
+      - name: "nebuly-platform: check vendored dependencies"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
+        run: |
+          helm dependency list . | tee "$RUNNER_TEMP/deps.txt"
+          if tail -n +2 "$RUNNER_TEMP/deps.txt" | grep -v '^\s*$' | grep -vqE '\sok\s*$'; then
+            echo "::error::Vendored dependencies are out of sync with Chart.yaml. Run 'helm dependency update nebuly-platform' and commit charts/ and Chart.lock."
+            exit 1
+          fi
+
+      - name: "nebuly-platform: lint"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
+        run: make lint
+
+      - name: "nebuly-platform: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
+        run: make unit-test
+
+      - name: "nebuly-platform: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
+        run: make validate
+
+      - name: "nebuly-platform: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
+        run: |
+          make doc
+          if ! git diff --exit-code -- .; then
+            echo "::error::Documentation not up to date. Run 'make doc' in nebuly-platform and commit the changes."
+            exit 1
+          fi
+
+      # bootstrap-aws
+      - name: "bootstrap-aws: lint"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
+        run: make lint
+
+      - name: "bootstrap-aws: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
+        run: make unit-test
+
+      - name: "bootstrap-aws: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
+        run: make validate
+
+      - name: "bootstrap-aws: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
+        run: |
+          make doc
+          if ! git diff --exit-code -- .; then
+            echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-aws and commit the changes."
+            exit 1
+          fi
+
+      # bootstrap-azure
+      - name: "bootstrap-azure: lint"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
+        run: make lint
+
+      - name: "bootstrap-azure: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
+        run: make unit-test
+
+      - name: "bootstrap-azure: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
+        run: make validate
+
+      - name: "bootstrap-azure: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
+        run: |
+          make doc
+          if ! git diff --exit-code -- .; then
+            echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-azure and commit the changes."
+            exit 1
+          fi
+
+      # bootstrap-gcp
+      - name: "bootstrap-gcp: lint"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
+        run: make lint
+
+      - name: "bootstrap-gcp: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
+        run: make unit-test
+
+      - name: "bootstrap-gcp: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
+        run: make validate
+
+      - name: "bootstrap-gcp: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
+        run: |
+          make doc
+          if ! git diff --exit-code -- .; then
+            echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-gcp and commit the changes."
+            exit 1
+          fi

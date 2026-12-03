@@ -1,0 +1,101 @@
+suite: slack-bot ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - slack-bot_ingress.yaml
+set:
+  slackBot.publicUrl: https://slack.example.com
+  slackBot.encryptionKey: enc-key
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when only the ingress is enabled
+    set:
+      slackBot.ingress.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when only the bot is enabled
+    set:
+      slackBot.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a networking.k8s.io/v1 Ingress on /slackbot
+    set:
+      slackBot.enabled: true
+      slackBot.ingress.enabled: true
+      slackBot.ingress.hosts:
+        - host: slack.example.com
+    asserts:
+      - isKind:
+          of: Ingress
+      - isAPIVersion:
+          of: networking.k8s.io/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-slack-bot
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - notExists:
+          path: spec.ingressClassName
+      - notExists:
+          path: spec.tls
+      - equal:
+          path: spec.rules
+          value:
+            - host: slack.example.com
+              http:
+                paths:
+                  - path: /slackbot
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: nebuly-slack-bot
+                        port:
+                          number: 80
+
+  - it: sets class, annotations and TLS
+    set:
+      slackBot.enabled: true
+      slackBot.ingress.enabled: true
+      slackBot.ingress.className: nginx
+      slackBot.ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+      slackBot.ingress.tls:
+        - hosts: [slack.example.com]
+          secretName: slack-tls
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt
+      - equal:
+          path: spec.tls
+          value:
+            - hosts: [slack.example.com]
+              secretName: slack-tls
+
+  - it: uses the custom service port in the backend
+    set:
+      slackBot.enabled: true
+      slackBot.ingress.enabled: true
+      slackBot.service.port: 9000
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 9000

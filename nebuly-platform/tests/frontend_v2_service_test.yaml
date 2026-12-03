@@ -1,0 +1,56 @@
+suite: frontend v2 (legacy) service
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - frontend_v2_service.yaml
+tests:
+  - it: renders the legacy frontend service by default
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: nebuly-frontend-v2
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-frontend-v2
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: nebuly-frontend-v2
+      - equal:
+          path: spec.ports[0]
+          value:
+            port: 80
+            targetPort: http
+            protocol: TCP
+            name: http
+
+  - it: shares the frontend service type and port
+    set:
+      frontend.service.type: NodePort
+      frontend.service.port: 3000
+    asserts:
+      - equal:
+          path: spec.type
+          value: NodePort
+      - equal:
+          path: spec.ports[0].port
+          value: 3000
+
+  - it: is not rendered when v2 is disabled
+    set:
+      frontend.v2.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

@@ -1,0 +1,127 @@
+suite: frontend ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - frontend_ingress.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes every path to the frontend service
+    set:
+      frontend.ingress.enabled: true
+      frontend.ingress.hosts:
+        - host: app.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - isKind:
+          of: Ingress
+      - isAPIVersion:
+          of: networking.k8s.io/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-frontend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-frontend
+      - equal:
+          path: spec.rules
+          value:
+            - host: app.example.com
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: nebuly-frontend
+                        port:
+                          number: 80
+      - notExists:
+          path: spec.ingressClassName
+      - notExists:
+          path: spec.tls
+
+  - it: sets the ingress class, annotations and TLS
+    set:
+      frontend.ingress.enabled: true
+      frontend.ingress.className: nginx
+      frontend.ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+      frontend.ingress.tls:
+        - secretName: app-tls
+          hosts:
+            - app.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - app.example.com
+              secretName: app-tls
+
+  - it: routes the OAuth discovery endpoints to auth-service and the MCP server when MCP is enabled
+    set:
+      frontend.ingress.enabled: true
+      mcpServer.enabled: true
+      frontend.ingress.hosts:
+        - host: app.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 4
+      - equal:
+          path: spec.rules[0].http.paths[0]
+          value:
+            path: /.well-known/oauth-authorization-server
+            pathType: Exact
+            backend:
+              service:
+                name: nebuly-auth-service
+                port:
+                  number: 80
+      - equal:
+          path: spec.rules[0].http.paths[1]
+          value:
+            path: /.well-known/jwks.json
+            pathType: Exact
+            backend:
+              service:
+                name: nebuly-auth-service
+                port:
+                  number: 80
+      - equal:
+          path: spec.rules[0].http.paths[2]
+          value:
+            path: /.well-known/oauth-protected-resource
+            pathType: Exact
+            backend:
+              service:
+                name: nebuly-mcp-server
+                port:
+                  number: 80
+      - equal:
+          path: spec.rules[0].http.paths[3].backend.service.name
+          value: nebuly-frontend

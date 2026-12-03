@@ -1,0 +1,302 @@
+suite: remote access agent
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - remote-access_deployment.yaml
+  - remote-access_secret.yaml
+  - remote-access_service.yaml
+tests:
+  - it: renders the Deployment and Service by default
+    template: remote-access_deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-remote-access
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-remote-access
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-remote-access:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: does not render anything when disabled
+    set:
+      remoteAccess.enabled: false
+      remoteAccess.apiToken: token
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the token Secret without an API token
+    template: remote-access_secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the token Secret when an API token is set
+    template: remote-access_secret.yaml
+    set:
+      remoteAccess.apiToken: example-token
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: nebuly-remote-access
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: type
+          value: Opaque
+      - equal:
+          path: stringData["api-token"]
+          value: example-token
+
+  - it: honours fullnameOverride, image and pull policy
+    template: remote-access_deployment.yaml
+    set:
+      remoteAccess.fullnameOverride: support-agent
+      remoteAccess.image.repository: registry.example.com/remote-access
+      remoteAccess.image.tag: v9.0.0
+      remoteAccess.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: metadata.name
+          value: support-agent
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/remote-access:v9.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: wires the API endpoint, token and platform targets
+    template: remote-access_deployment.yaml
+    set:
+      remoteAccess.apiEndpoint: https://support.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REMOTE_ACCESS_API_ENDPOINT
+            value: https://support.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REMOTE_ACCESS_API_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-remote-access
+                key: api-token
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTHSERVICE_TARGET
+            value: http://nebuly-auth-service.nebuly.svc.cluster.local:80
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_TARGET
+            value: postgres.example.com:5432
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "CLICKHOUSE_TARGET")].value
+          pattern: ^clickhouse-.+:8123$
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: FRONTEND_TARGET
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BACKEND_TARGET
+          any: true
+
+  - it: reads the customer slug from the existing telemetry secret by default
+    template: remote-access_deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_SLUG
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+
+  - it: reads the customer slug from a custom telemetry secret
+    template: remote-access_deployment.yaml
+    set:
+      telemetry.existingSecret.name: "{{ .Release.Name }}-custom-telemetry"
+      telemetry.existingSecret.tenantKey: tenant
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_SLUG
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-custom-telemetry
+                key: tenant
+
+  - it: reads the customer slug from the chart telemetry secret when credentials are set
+    template: remote-access_deployment.yaml
+    set:
+      telemetry.tenant: example-tenant
+      telemetry.apiKey: example-key
+      telemetry.existingSecret.name: ignored
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CUSTOMER_SLUG
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+
+  - it: wires Sentry and OTEL settings
+    template: remote-access_deployment.yaml
+    set:
+      collector.enabled: false
+      remoteAccess.sentry:
+        enabled: true
+        dsn: https://key@sentry.example.com/3
+        environment: prod
+        tracesSampleRate: 0.2
+        profilesSampleRate: 0
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_DSN
+            value: https://key@sentry.example.com/3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_ENABLED
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-remote-access
+
+  - it: exposes the http port and probes
+    template: remote-access_deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+
+  - it: applies pod settings, resources and tolerations
+    template: remote-access_deployment.yaml
+    set:
+      imagePullSecrets:
+        - name: regcred
+      remoteAccess.podAnnotations:
+        example.com/annotation: "yes"
+      remoteAccess.podLabels:
+        team: support
+      remoteAccess.podSecurityContext:
+        runAsUser: 1000
+      remoteAccess.securityContext:
+        readOnlyRootFilesystem: true
+      remoteAccess.resources:
+        limits:
+          memory: 1Gi
+      remoteAccess.tolerations:
+        - key: dedicated
+          operator: Exists
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: support
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+
+  - it: renders a ClusterIP Service on port 80
+    template: remote-access_service.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: nebuly-remote-access
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0]
+          value:
+            port: 80
+            targetPort: http
+            protocol: TCP
+            name: http
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: nebuly-remote-access
+
+  - it: honours the service type and port
+    template: remote-access_service.yaml
+    set:
+      remoteAccess.service.type: NodePort
+      remoteAccess.service.port: 8080
+    asserts:
+      - equal:
+          path: spec.type
+          value: NodePort
+      - equal:
+          path: spec.ports[0].port
+          value: 8080

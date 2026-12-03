@@ -1,0 +1,61 @@
+suite: kafka external resources
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - kafka-external_configmap.yaml
+  - kafka-external_secret.yaml
+tests:
+  - it: renders nothing for in-cluster kafka
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the SASL secret for external kafka
+    template: kafka-external_secret.yaml
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: nebuly-external-kafka
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: nebuly
+      - equal:
+          path: stringData["kafka-sasl-username"]
+          value: kafka-user
+      - equal:
+          path: stringData["kafka-sasl-password"]
+          value: kafka-password
+
+  - it: renders the krb5 configmap for external kafka
+    template: kafka-external_configmap.yaml
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      kafka.krb5Config: |
+        [libdefaults]
+          default_realm = EXAMPLE.COM
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: nebuly-external-kafka
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - matchRegex:
+          path: data["krb5.conf"]
+          pattern: default_realm = EXAMPLE.COM

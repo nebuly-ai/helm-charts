@@ -1,0 +1,50 @@
+suite: collector configmap
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - collector_configmap.yaml
+chart:
+  version: 1.2.3
+tests:
+  - it: is rendered by default
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: nebuly-collector-env
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-collector
+
+  - it: exposes the chart version as PLATFORM_VERSION
+    asserts:
+      - equal:
+          path: data.PLATFORM_VERSION
+          value: v1.2.3
+
+  - it: is not rendered when the collector is disabled
+    set:
+      collector.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: honours namespaceOverride
+    set:
+      namespaceOverride: other
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: other

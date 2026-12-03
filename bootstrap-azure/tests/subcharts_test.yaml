@@ -1,0 +1,36 @@
+suite: subchart values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: points the Azure load balancer health probe to /healthz
+    template: charts/ingress-nginx/templates/controller-service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path"]
+          value: /healthz
+
+  - it: allows snippet annotations on the ingress-nginx controller
+    template: charts/ingress-nginx/templates/controller-configmap.yaml
+    asserts:
+      - equal: {path: data.allow-snippet-annotations, value: "true"}
+
+  - it: schedules the NVIDIA device plugin on AKS GPU nodes
+    template: charts/nvidia-device-plugin/templates/daemonset-device-plugin.yml
+    asserts:
+      - contains:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms
+          content:
+            matchExpressions:
+              - key: kubernetes.azure.com/accelerator
+                operator: In
+                values: ["nvidia"]
+      - contains:
+          path: spec.template.spec.tolerations
+          content: {key: sku, operator: Equal, value: gpu, effect: NoSchedule}
+      - contains:
+          path: spec.template.spec.tolerations
+          content: {key: kubernetes.azure.com/scalesetpriority, operator: Equal, value: spot, effect: NoSchedule}

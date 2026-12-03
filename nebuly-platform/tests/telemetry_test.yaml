@@ -1,0 +1,62 @@
+suite: telemetry secret
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - telemetry_secret.yaml
+tests:
+  - it: does not render the Secret without credentials
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the Secret with only the tenant
+    set:
+      telemetry.tenant: example-tenant
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the Secret with only the API key
+    set:
+      telemetry.apiKey: example-key
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the Secret when tenant and API key are set
+    set:
+      telemetry.tenant: example-tenant
+      telemetry.apiKey: example-key
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: nebuly-telemetry
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: type
+          value: Opaque
+      - equal:
+          path: stringData
+          value:
+            telemetry-tenant: example-tenant
+            telemetry-api-key: example-key
+
+  - it: honours namespaceOverride
+    set:
+      namespaceOverride: custom-ns
+      telemetry.tenant: example-tenant
+      telemetry.apiKey: example-key
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: custom-ns

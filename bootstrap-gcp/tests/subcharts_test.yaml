@@ -1,0 +1,20 @@
+suite: subchart values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: registers traefik as the default ingress class
+    template: charts/traefik/templates/ingressclass.yaml
+    asserts:
+      - equal: {path: metadata.name, value: traefik}
+      - equal:
+          path: metadata.annotations["ingressclass.kubernetes.io/is-default-class"]
+          value: "true"
+
+  - it: installs the GCP Secrets Store CSI provider
+    template: charts/secrets-store-csi-driver-provider-gcp/templates/daemonset.yaml
+    asserts:
+      - isKind: {of: DaemonSet}

@@ -1,0 +1,20 @@
+suite: values validation
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+templates:
+  - validation.yaml
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: requires the cluster autoscaler IAM role ARN
+    asserts:
+      - failedTemplate:
+          errorPattern: "`eks.amazonaws.com/role-arn` is required"
+
+  - it: passes with the CI values
+    values:
+      - ../ci/default-values.yaml
+    asserts:
+      - notFailedTemplate: {}

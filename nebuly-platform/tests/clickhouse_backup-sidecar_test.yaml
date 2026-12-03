@@ -1,0 +1,289 @@
+suite: clickhouse backup sidecar
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ch_installation.yaml
+set:
+  clickhouse.enabled: true
+  clickhouse.backups.enabled: true
+tests:
+  - it: adds the clickhouse-backup sidecar before the server container
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.gcp.bucketName: my-bucket
+    asserts:
+      - lengthEqual:
+          path: spec.templates.podTemplates[0].spec.containers
+          count: 2
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].name
+          value: clickhouse-backup
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[1].name
+          value: clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].args
+          value: [server]
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].ports
+          value:
+            - name: backup-rest
+              containerPort: 7171
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /var/lib/clickhouse
+
+  - it: uses the configured backup image
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.image.repository: registry.example.com/ch-backup
+      clickhouse.backups.image.tag: test-tag
+      clickhouse.backups.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          value: registry.example.com/ch-backup:test-tag
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the default backup image repository
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+    asserts:
+      - matchRegex:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          pattern: ^altinity/clickhouse-backup:.+$
+
+  - it: sets retention env vars
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.numToKeepLocal: 2
+      clickhouse.backups.numToKeepRemote: 50
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: BACKUPS_TO_KEEP_LOCAL
+            value: "2"
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: BACKUPS_TO_KEEP_REMOTE
+            value: "50"
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: API_LISTEN
+            value: 0.0.0.0:7171
+
+  - it: maps the clickhouse log level to the backup log level (default information -> info)
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: info
+
+  - it: maps trace to debug
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.logLevel: trace
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: debug
+
+  - it: maps warning to warning
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.logLevel: Warning
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: warning
+
+  - it: maps fatal to error
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.logLevel: fatal
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: error
+
+  - it: configures GCS remote storage
+    set:
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.gcp.bucketName: my-bucket
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: REMOTE_STORAGE
+            value: gcs
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: GCS_BUCKET
+            value: my-bucket
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: GCS_PATH
+            value: backup/shard-{shard}
+      - notContains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          any: true
+          content:
+            name: S3_BUCKET
+      - notContains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          any: true
+          content:
+            name: AZBLOB_CONTAINER
+
+  - it: configures S3 remote storage with the chart secret by default
+    set:
+      clickhouse.backups.remoteStorage: aws_s3
+      clickhouse.backups.aws.bucketName: my-bucket
+      clickhouse.backups.aws.region: eu-west-1
+      clickhouse.backups.aws.endpointUrl: https://s3.example.com
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: REMOTE_STORAGE
+            value: s3
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_BUCKET
+            value: my-bucket
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_REGION
+            value: eu-west-1
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_ENDPOINT
+            value: https://s3.example.com
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: aws-access-key-id
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: aws-secret-access-key
+      - notContains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          any: true
+          content:
+            name: GCS_BUCKET
+
+  - it: configures S3 remote storage with an existing (templated) secret
+    set:
+      clickhouse.backups.remoteStorage: aws_s3
+      clickhouse.backups.aws.bucketName: my-bucket
+      clickhouse.backups.aws.region: eu-west-1
+      clickhouse.backups.aws.existingSecret.name: "{{ .Release.Name }}-s3"
+      clickhouse.backups.aws.existingSecret.accessKeyIdKey: id
+      clickhouse.backups.aws.existingSecret.secretAccessKeyKey: secret
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-s3
+                key: id
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: S3_SECRET_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-s3
+                key: secret
+
+  - it: configures Azure blob remote storage with the chart secret by default
+    set:
+      clickhouse.backups.remoteStorage: azure_storage
+      clickhouse.backups.azure.storageAccountName: account
+      clickhouse.backups.azure.storageContainerName: container
+      clickhouse.backups.azure.storageAccountKey: key
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: REMOTE_STORAGE
+            value: azblob
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: AZBLOB_ACCOUNT_NAME
+            value: account
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: AZBLOB_CONTAINER
+            value: container
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: AZBLOB_ACCOUNT_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: azure-storage-account-key
+      - notContains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          any: true
+          content:
+            name: S3_BUCKET
+
+  - it: configures Azure blob remote storage with an existing secret
+    set:
+      clickhouse.backups.remoteStorage: azure_storage
+      clickhouse.backups.azure.storageAccountName: account
+      clickhouse.backups.azure.storageContainerName: container
+      clickhouse.backups.azure.existingSecret.name: azure-backups
+      clickhouse.backups.azure.existingSecret.storageAccountKeyKey: account-key
+    asserts:
+      - contains:
+          path: spec.templates.podTemplates[0].spec.containers[0].env
+          content:
+            name: AZBLOB_ACCOUNT_KEY
+            valueFrom:
+              secretKeyRef:
+                name: azure-backups
+                key: account-key
+

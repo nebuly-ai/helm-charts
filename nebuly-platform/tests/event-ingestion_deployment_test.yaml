@@ -1,0 +1,359 @@
+suite: event-ingestion deployment
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - event-ingestion_deployment.yaml
+tests:
+  - it: renders a Deployment with the expected name and namespace
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-event-ingestion
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-event-ingestion
+
+  - it: honours namespaceOverride and fullnameOverride
+    set:
+      namespaceOverride: custom-ns
+      eventIngestion.fullnameOverride: my-ingestion
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: custom-ns
+      - equal:
+          path: metadata.name
+          value: my-ingestion
+
+  - it: sets replicas, image repository and pull policy
+    set:
+      eventIngestion.replicaCount: 3
+      eventIngestion.image.repository: registry.example.com/event-ingestion
+      eventIngestion.image.tag: v9.9.9
+      eventIngestion.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/event-ingestion:v9.9.9
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the default image repository
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-event-ingestion:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: falls back to the chart appVersion when the image tag is empty
+    set:
+      eventIngestion.image.tag: ""
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-event-ingestion:[0-9]+\.[0-9]+\.[0-9]+$
+
+  - it: exposes the http port and probes
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+
+  - it: applies pod annotations, labels, security contexts and resources
+    set:
+      eventIngestion.podAnnotations:
+        example.com/annotation: "yes"
+      eventIngestion.podLabels:
+        team: platform
+      eventIngestion.podSecurityContext:
+        runAsUser: 1000
+      eventIngestion.securityContext:
+        readOnlyRootFilesystem: true
+      eventIngestion.resources:
+        limits:
+          memory: 1Gi
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: platform
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+
+  - it: does not render optional pod fields by default
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: applies scheduling settings and image pull secrets
+    set:
+      imagePullSecrets:
+        - name: regcred
+      serviceAccount.name: nebuly-sa
+      eventIngestion.nodeSelector:
+        pool: ingestion
+      eventIngestion.tolerations:
+        - key: dedicated
+          operator: Equal
+          value: ingestion
+          effect: NoSchedule
+      eventIngestion.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: [ingestion]
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-sa
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: ingestion
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+
+  - it: sets the core environment variables
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TOPIC_EVENTS_MAIN
+            value: events-main
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_URL
+            value: http://nebuly-auth-service.nebuly.svc.cluster.local:80
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-event-ingestion
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVER_PORT
+            value: "8080"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROOT_PATH
+          any: true
+
+  - it: sets ROOT_PATH when rootPath is configured
+    set:
+      eventIngestion.rootPath: /event-ingestion
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROOT_PATH
+            value: /event-ingestion
+
+  - it: wires the Sentry settings
+    set:
+      eventIngestion.sentry:
+        enabled: true
+        dsn: https://key@sentry.example.com/1
+        environment: staging
+        tracesSampleRate: 0.5
+        profilesSampleRate: 0.25
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_DSN
+            value: https://key@sentry.example.com/1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENVIRONMENT
+            value: staging
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_TRACES_SAMPLE_RATE
+            value: "0.5"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_PROFILES_SAMPLE_RATE
+            value: "0.25"
+
+  - it: reflects collector.enabled in OTEL_ENABLED
+    set:
+      collector.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_ENABLED
+            value: "false"
+
+  - it: mounts the in-cluster Kafka CA certificate by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+
+  - it: does not mount any Kafka CA certificate for external Kafka without a CA
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - isNullOrEmpty:
+          path: spec.template.spec.containers[0].volumeMounts
+      - isNullOrEmpty:
+          path: spec.template.spec.volumes
+
+  - it: mounts the CA certificate from the existing secret for external Kafka
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      kafka.existingSecret.name: kafka-credentials
+      kafka.existingSecret.sslCaCertKey: ca.pem
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: kafka-credentials
+              items:
+                - key: ca.pem
+                  path: ca.crt
+
+  - it: mounts the Kerberos config and keytab with GSSAPI
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      kafka.saslMechanism: GSSAPI
+      kafka.krb5Config: "[libdefaults]"
+      kafka.saslGssapiServiceName: kafka
+      kafka.saslGssapiKerberosPrincipal: nebuly@EXAMPLE.COM
+      kafka.existingSecret.name: kafka-credentials
+      kafka.existingSecret.saslGssapiKerberosKeytabKey: keytab
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: krb5-config
+            mountPath: /etc/krb5.conf
+            subPath: krb5.conf
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: krb5-keytab
+            mountPath: /etc/krb5.keytab
+            subPath: krb5.keytab
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: krb5-keytab
+            secret:
+              secretName: kafka-credentials
+              items:
+                - key: keytab
+                  path: krb5.keytab
+      - exists:
+          path: spec.template.spec.volumes[0].configMap.name
+
+  - it: appends user-provided volumes and volume mounts
+    set:
+      eventIngestion.volumes:
+        - name: extra
+          emptyDir: {}
+      eventIngestion.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra

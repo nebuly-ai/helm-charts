@@ -1,0 +1,23 @@
+# Smallest set of values that passes chart validation (Azure OpenAI + in-cluster Kafka).
+# Used by `helm lint`, kubeconform and as the base values of the unit tests.
+frontend:
+  rootUrl: "https://platform.example.com"
+  backendApiUrl: "https://backend.example.com"
+  authApiUrl: "https://auth.example.com"
+auth:
+  postgresServer: "postgres.example.com"
+  postgresUser: "auth-user"
+  postgresPassword: "auth-password"  # gitleaks:allow
+analyticDatabase:
+  server: "postgres.example.com"
+  user: "analytics-user"
+  password: "analytics-password"  # gitleaks:allow
+openAi:
+  enabled: true
+  endpoint: "https://example.openai.azure.com"
+  apiKey: "openai-key"
+  tier1ModelDeployment: "gpt-tier1"
+  tier2ModelDeployment: "gpt-tier2"
+  tier3ModelDeployment: "gpt-tier3"
+aiModels:
+  registry: azure_storage

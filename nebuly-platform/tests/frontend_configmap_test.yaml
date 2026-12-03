@@ -1,0 +1,256 @@
+suite: frontend configmap
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - frontend_configmap.yaml
+tests:
+  - it: renders the frontend runtime configuration ConfigMap
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: nebuly-frontend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-frontend
+      - exists:
+          path: data["env.json"]
+      - exists:
+          path: data["env.js"]
+
+  - it: points env.json at the backend and auth APIs
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_API_URL": "https://backend\.example\.com"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_AUTH_API_URL": "https://auth\.example\.com"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_OAUTH_API_URL": "https://auth\.example\.com/oauth"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"HELM_CHART_VERSION": "\d+\.\d+\.\d+"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"LOGIN_MODES": "password"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_ENABLE_TRANSLATIONS": "true"'
+
+  - it: points env.js at the backend and auth APIs
+    asserts:
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'apiUrl: "https://backend\.example\.com",'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'authApiUrl: "https://auth\.example\.com",'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'oauthApiUrl: "https://auth\.example\.com/oauth",'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'loginModes: \["password"\],'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'helmChartVersion: "\d+\.\d+\.\d+",'
+
+  - it: exposes the legacy frontend URLs when v2 is enabled
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_SLACK_BOT_URL": "",\n\s+"NEXT_URL": "https://platform\.example\.com",\n\s+"NEXT_LEGACY_URL": "https://v2\.chart-example\.local"\n\s*}'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'newUrl: "https://platform\.example\.com",'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'legacyUrl: "https://v2\.chart-example\.local",'
+
+  - it: uses the explicit legacy frontend URL
+    set:
+      frontend.v2.rootUrl: https://legacy.example.com
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_LEGACY_URL": "https://legacy\.example\.com"'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'legacyUrl: "https://legacy\.example\.com",'
+
+  - it: keeps env.json valid JSON without the legacy URLs when v2 is disabled
+    set:
+      frontend.v2.enabled: false
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_SLACK_BOT_URL": ""\n\s*}'
+      - notMatchRegex:
+          path: data["env.json"]
+          pattern: NEXT_LEGACY_URL
+      - notMatchRegex:
+          path: data["env.js"]
+          pattern: legacyUrl
+
+  - it: parses comma-separated login modes into a JSON array
+    set:
+      auth.loginModes: "password, microsoft ,okta"
+    asserts:
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'loginModes: \["password","microsoft","okta"\],'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"LOGIN_MODES": "password, microsoft ,okta"'
+
+  - it: omits optional settings by default
+    asserts:
+      - notMatchRegex:
+          path: data["env.json"]
+          pattern: NEXT_PUBLIC_GTM_ID|CUSTOM_INTENT_CONFIG
+      - notMatchRegex:
+          path: data["env.js"]
+          pattern: gtmId|customIntentConfig|mcpUrl|dsn
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'sentry: {\n\s+tracesSampleRate: 0,'
+
+  - it: adds the GTM id and custom intent config when set
+    set:
+      telemetry.gtmId: GTM-123
+      frontend.customIntentConfig:
+        intents: ["a"]
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_GTM_ID": "GTM-123",'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"CUSTOM_INTENT_CONFIG": {"intents":\["a"\]},'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'gtmId: "GTM-123",'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'customIntentConfig: {"intents":\["a"\]},'
+
+  - it: adds the Sentry DSN and environment only when Sentry is enabled
+    set:
+      frontend.sentry.enabled: true
+      frontend.sentry.dsn: https://sentry.example.com/2
+      frontend.sentry.environment: prod
+    asserts:
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'dsn: "https://sentry\.example\.com/2",\n\s+environment: "prod",'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_SENTRY_ENABLED": "true"'
+
+  - it: adds the MCP URL only when the MCP server is enabled with an endpoint
+    set:
+      mcpServer.enabled: true
+      mcpServer.apiEndpoint: https://mcp.example.com
+    asserts:
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'mcpUrl: "https://mcp\.example\.com",'
+
+  - it: omits the MCP URL when the MCP server has no endpoint
+    set:
+      mcpServer.enabled: true
+      mcpServer.apiEndpoint: ""
+    asserts:
+      - notMatchRegex:
+          path: data["env.js"]
+          pattern: mcpUrl
+
+  - it: reflects feature flags from other components
+    set:
+      auth.ldap.enabled: true
+      loki.enabled: false
+      redis.enabled: false
+      remoteAccess.enabled: false
+      slackBot.enabled: true
+      slackBot.publicUrl: https://slack.example.com
+      interactionsAccessControl.enabled: true
+      interactionsAccessControl.openDetailsMode: reason
+      interactionsAccessControl.openDetailsRoles: ["viewer", "member"]
+      backend.settings.enableUserAnonymization: true
+      frontend.enableAbTesting: true
+      frontend.title: Acme
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_LDAP_ENABLED": "true"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_ENABLE_ADMIN_EXPORT_LOGS": "false"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_ENABLE_CHART_CACHE_REFRESH": "false"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_ENABLE_REMOTE_ACCESS" : "false"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_SLACK_BOT_URL": "https://slack\.example\.com"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_INTERACTIONS_DETAILS_ACCESS_CONTROL_ROLES": "viewer, member"'
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_APP_TITLE": "Acme"'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'ldapEnabled: true,'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'mode: "reason",\n\s+roles: \["viewer","member"\],'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'slackBotIntegration: true,'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'adminExportLogs: false,'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'chartCache: {\n\s+enabled: false,'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'userAnonymization: true,'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'abTesting: true,'
+
+  - it: disables translations when no model provider is enabled
+    set:
+      openAi.enabled: false
+    asserts:
+      - matchRegex:
+          path: data["env.json"]
+          pattern: '"NEXT_PUBLIC_ENABLE_TRANSLATIONS": "false"'
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'translations: false,'
+
+  - it: enables translations with the Google model provider
+    set:
+      openAi.enabled: false
+      google.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["env.js"]
+          pattern: 'translations: true,'

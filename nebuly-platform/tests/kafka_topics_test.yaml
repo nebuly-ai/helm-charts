@@ -1,0 +1,130 @@
+suite: kafka topics (in-cluster strimzi)
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - kafka-topic_events-main.yaml
+  - kafka-topic_events-retry-1.yaml
+  - kafka-topic_events-retry-2.yaml
+  - kafka-topic_events-retry-3.yaml
+  - kafka-topic_events-retry-dlq.yaml
+tests:
+  - it: renders no topics when kafka is external
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders every topic as a KafkaTopic bound to the cluster
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: KafkaTopic
+      - isAPIVersion:
+          of: kafka.strimzi.io/v1beta2
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["strimzi.io/cluster"]
+          value: nebuly-kafka
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  - it: uses the default topic names and partitions
+    asserts:
+      - equal:
+          path: spec.topicName
+          value: events-main
+        template: kafka-topic_events-main.yaml
+      - equal:
+          path: spec.partitions
+          value: 8
+        template: kafka-topic_events-main.yaml
+      - equal:
+          path: spec.topicName
+          value: events-retry-1
+        template: kafka-topic_events-retry-1.yaml
+      - equal:
+          path: spec.partitions
+          value: 2
+        template: kafka-topic_events-retry-1.yaml
+      - equal:
+          path: spec.topicName
+          value: events-retry-2
+        template: kafka-topic_events-retry-2.yaml
+      - equal:
+          path: spec.topicName
+          value: events-retry-3
+        template: kafka-topic_events-retry-3.yaml
+      - equal:
+          path: spec.topicName
+          value: events-dlq
+        template: kafka-topic_events-retry-dlq.yaml
+      - equal:
+          path: spec.partitions
+          value: 1
+        template: kafka-topic_events-retry-dlq.yaml
+
+  - it: topic replicas default to the broker replicas
+    set:
+      kafka.replicas: 5
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 5
+
+  - it: overrides name, partitions and replicas per topic
+    set:
+      kafka.topicEventsMain: {name: main-x, partitions: 16, replicas: 2}
+      kafka.topicEventsRetry1: {name: retry1-x, partitions: 4, replicas: 2}
+      kafka.topicEventsRetry2: {name: retry2-x, partitions: 4, replicas: 2}
+      kafka.topicEventsRetry3: {name: retry3-x, partitions: 4, replicas: 2}
+      kafka.topicEventsDlq: {name: dlq-x, partitions: 4, replicas: 2}
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.partitions
+          value: 16
+        template: kafka-topic_events-main.yaml
+      - equal:
+          path: metadata.name
+          value: main-x
+        template: kafka-topic_events-main.yaml
+      - equal:
+          path: spec.topicName
+          value: main-x
+        template: kafka-topic_events-main.yaml
+      - equal:
+          path: metadata.name
+          value: retry1-x
+        template: kafka-topic_events-retry-1.yaml
+      - equal:
+          path: metadata.name
+          value: retry2-x
+        template: kafka-topic_events-retry-2.yaml
+      - equal:
+          path: metadata.name
+          value: retry3-x
+        template: kafka-topic_events-retry-3.yaml
+      - equal:
+          path: metadata.name
+          value: dlq-x
+        template: kafka-topic_events-retry-dlq.yaml
+      - equal:
+          path: spec.partitions
+          value: 4
+        template: kafka-topic_events-retry-dlq.yaml

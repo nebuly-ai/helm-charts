@@ -1,0 +1,51 @@
+suite: frontend service
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - frontend_service.yaml
+tests:
+  - it: renders a ClusterIP service on port 80 targeting the http port
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: nebuly-frontend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 80
+              targetPort: http
+              protocol: TCP
+              name: http
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: nebuly-frontend
+
+  - it: honours the service type, port and fullnameOverride
+    set:
+      frontend.service.type: LoadBalancer
+      frontend.service.port: 3000
+      frontend.fullnameOverride: web
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.ports[0].port
+          value: 3000
+      - equal:
+          path: metadata.name
+          value: web

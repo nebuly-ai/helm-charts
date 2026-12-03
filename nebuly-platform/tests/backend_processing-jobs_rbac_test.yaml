@@ -1,0 +1,105 @@
+suite: backend processing-jobs RBAC
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_processing-jobs.rbac.yaml
+tests:
+  - it: creates a dedicated ServiceAccount, Role and RoleBinding by default
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: ServiceAccount
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: nebuly-backend
+        documentIndex: 0
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+        documentIndex: 0
+      - isKind:
+          of: Role
+        documentIndex: 1
+      - isKind:
+          of: RoleBinding
+        documentIndex: 2
+
+  - it: grants only the job, cronjob and pod permissions it needs
+    documentSelector:
+      path: kind
+      value: Role
+    asserts:
+      - equal:
+          path: metadata.name
+          value: nebuly-backend-processing-jobs
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["batch"]
+              resources: ["jobs"]
+              verbs: ["get", "list", "create", "delete"]
+            - apiGroups: ["batch"]
+              resources: ["cronjobs"]
+              verbs: ["get", "list"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["get", "list", "delete"]
+
+  - it: binds the role to the backend service account
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: nebuly-backend
+              namespace: nebuly
+      - equal:
+          path: roleRef
+          value:
+            kind: Role
+            name: nebuly-backend-processing-jobs
+            apiGroup: rbac.authorization.k8s.io
+
+  - it: reuses the platform service account when the chart creates it
+    set:
+      serviceAccount.create: true
+      serviceAccount.name: nebuly-sa
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Role
+        documentIndex: 0
+      - equal:
+          path: subjects[0].name
+          value: nebuly-sa
+        documentIndex: 1
+
+  - it: reuses a custom platform service account without creating one
+    set:
+      serviceAccount.name: existing-sa
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: subjects[0].name
+          value: existing-sa
+        documentIndex: 1
+
+  - it: renders nothing when disabled
+    set:
+      backend.processingJobsRbac.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

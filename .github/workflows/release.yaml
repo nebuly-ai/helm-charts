@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "nebuly-platform-v[0-9]+.[0-9]+.[0-9]+"
+      - "bootstrap-aws-v[0-9]+.[0-9]+.[0-9]+"
+      - "bootstrap-azure-v[0-9]+.[0-9]+.[0-9]+"
+      - "bootstrap-gcp-v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      chart:
+        description: Chart to publish from the selected ref.
+        required: true
+        type: choice
+        options:
+          - nebuly-platform
+          - bootstrap-aws
+          - bootstrap-azure
+          - bootstrap-gcp
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.chart }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.3.2
+
+jobs:
+  Prepare:
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    outputs:
+      chart: ${{ steps.chart.outputs.chart }}
+      version: ${{ steps.chart.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve chart and version
+        id: chart
+        env:
+          INPUT_CHART: ${{ inputs.chart }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            chart="${REF_NAME%-v*}"
+          else
+            chart="$INPUT_CHART"
+          fi
+          version="$(yq '.version' "$chart/Chart.yaml")"
+          if [ "$REF_TYPE" = "tag" ] && [ "$REF_NAME" != "$chart-v$version" ]; then
+            echo "::error::Tag $REF_NAME does not match $chart/Chart.yaml version $version."
+            exit 1
+          fi
+          echo "Publishing $chart $version"
+          echo "chart=$chart" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  Test:
+    needs: Prepare
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    defaults:
+      run:
+        working-directory: ${{ needs.Prepare.outputs.chart }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up chart tools
+        uses: ./.github/actions/setup-chart-tools
+        with:
+          helm-version: ${{ env.HELM_VERSION }}
+
+      - name: Lint, unit tests and manifest validation
+        run: make test
+
+  Push-dockerhub:
+    needs: [Prepare, Test]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: Azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Helm login
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_PASSWORD: ${{ secrets.DOCKERHUB_PASSWORD }}
+        run: echo "$DOCKERHUB_PASSWORD" | helm registry login registry-1.docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
+
+      - name: Helm push
+        working-directory: ${{ needs.Prepare.outputs.chart }}
+        run: make helm-push
+        env:
+          HELM_CHART_REGISTRY: oci://registry-1.docker.io/nebulydocker
+
+  Push-ghcr:
+    needs: [Prepare, Test]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: Azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Helm login
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+        run: echo "$GITHUB_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Helm push
+        working-directory: ${{ needs.Prepare.outputs.chart }}
+        run: make helm-push
+
+  # Google Artifact Registry hosts only the charts used on GKE.
+  Push-gar:
+    needs: [Prepare, Test]
+    if: needs.Prepare.outputs.chart == 'nebuly-platform' || needs.Prepare.outputs.chart == 'bootstrap-gcp'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Helm
+        uses: Azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/840570956381/locations/global/workloadIdentityPools/github/providers/github-oidc
+          service_account: github-actions-push@nebuly-public.iam.gserviceaccount.com
+          token_format: access_token
+
+      - name: Helm login
+        env:
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: echo "$ACCESS_TOKEN" | helm registry login us-docker.pkg.dev -u oauth2accesstoken --password-stdin
+
+      - name: Helm push
+        working-directory: ${{ needs.Prepare.outputs.chart }}
+        run: make helm-push
+        env:
+          HELM_CHART_REGISTRY: oci://us-docker.pkg.dev/nebuly-public/nebuly-charts

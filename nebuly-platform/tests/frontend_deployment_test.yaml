@@ -1,0 +1,191 @@
+suite: frontend deployment
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - frontend_deployment.yaml
+  - frontend_configmap.yaml
+tests:
+  - it: renders the frontend Deployment
+    template: frontend_deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-frontend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "5"
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-frontend
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-frontend
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: honours fullnameOverride and namespaceOverride
+    template: frontend_deployment.yaml
+    set:
+      frontend.fullnameOverride: web
+      namespaceOverride: other
+    asserts:
+      - equal:
+          path: metadata.name
+          value: web
+      - equal:
+          path: metadata.namespace
+          value: other
+      - equal:
+          path: spec.template.spec.volumes[0].configMap.name
+          value: web
+
+  - it: uses the frontend image
+    template: frontend_deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-frontend:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: honours image overrides
+    template: frontend_deployment.yaml
+    set:
+      frontend.image.repository: registry.example.com/frontend
+      frontend.image.tag: v3.0.0
+      frontend.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/frontend:v3.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: mounts env.js from the frontend ConfigMap
+    template: frontend_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: config
+              configMap:
+                name: nebuly-frontend
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: config
+              mountPath: /app/public/env.js
+              subPath: env.js
+              readOnly: true
+
+  - it: rolls the pods when the ConfigMap changes
+    template: frontend_deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: ^[a-f0-9]{64}$
+
+  - it: exports telemetry over OTLP HTTP
+    template: frontend_deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://nebuly-collector:4318/
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-frontend
+
+  - it: sets ports, probes, resources and security contexts
+    template: frontend_deployment.yaml
+    set:
+      frontend.replicaCount: 2
+      frontend.resources.limits.memory: 300Mi
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3000
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 300Mi
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+
+  - it: omits optional pod settings by default
+    template: frontend_deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.tolerations
+
+  - it: sets pod labels, scheduling and pull secrets
+    template: frontend_deployment.yaml
+    set:
+      serviceAccount.name: platform-sa
+      frontend.podLabels:
+        tier: web
+      imagePullSecrets:
+        - name: regcred
+      frontend.nodeSelector:
+        pool: web
+      frontend.tolerations:
+        - key: dedicated
+          operator: Exists
+      frontend.affinity:
+        podAntiAffinity: {}
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: platform-sa
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: web
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: web
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.podAntiAffinity

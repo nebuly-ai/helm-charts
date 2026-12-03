@@ -1,0 +1,187 @@
+suite: backend scheduler deployment
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_scheduler_deployment.yaml
+tests:
+  - it: renders the scheduler Deployment with its own labels
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-backend-scheduler
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "3"
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-backend-scheduler
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-backend-scheduler
+      - equal:
+          path: spec.replicas
+          value: 1
+
+  - it: runs the scheduling module with the backend image
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.2.3
+      backend.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v1.2.3
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["python", "-m", "scheduling"]
+      - notExists:
+          path: spec.template.spec.initContainers
+
+  - it: defaults the image to the nebuly backend repository
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-backend:.+$
+
+  - it: can be scaled down to zero
+    set:
+      backend.scheduler.replicaCount: 0
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 0
+
+  - it: uses the scheduler probes and resources
+    set:
+      backend.scheduler.resources.limits.memory: 4Gi
+      backend.scheduler.livenessProbe.failureThreshold: 3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 4Gi
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.failureThreshold
+          value: 3
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+
+  - it: sets scheduler-specific environment and the common environment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-backend-scheduler
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: JOB_METRICS_ENABLED
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-backend
+                key: analytic-database-user
+
+  - it: uses the same service account as the backend
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-backend
+
+  - it: uses the platform service account when processing-jobs RBAC is disabled
+    set:
+      backend.processingJobsRbac.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: omits optional pod settings by default
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+
+  - it: shares the backend pod settings
+    set:
+      backend.podAnnotations:
+        a: b
+      backend.podLabels:
+        tier: scheduler
+      imagePullSecrets:
+        - name: regcred
+      backend.nodeSelector:
+        pool: system
+      backend.tolerations:
+        - key: dedicated
+          operator: Exists
+      backend.affinity:
+        podAntiAffinity: {}
+      backend.volumes:
+        - name: extra
+          emptyDir: {}
+      backend.volumeMounts:
+        - name: extra
+          mountPath: /extra
+      backend.podSecurityContext:
+        runAsUser: 1000
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations.a
+          value: b
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: scheduler
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: system
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.podAntiAffinity
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: extra
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].mountPath
+          value: /extra
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000

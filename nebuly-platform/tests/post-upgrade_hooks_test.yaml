@@ -1,0 +1,219 @@
+suite: post-upgrade hooks
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - post-upgrade_migrate-interaction-edits.yaml
+  - post-upgrade_refresh-ro-tables.yaml
+tests:
+  - it: renders no hooks by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders both hooks as post-upgrade Jobs
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+      - isAPIVersion:
+          of: batch/v1
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: hook-succeeded
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-backend
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: backend
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_SERVER
+            value: postgres.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: nebuly-redis
+
+  - it: runs the interaction edits migration first
+    template: post-upgrade_migrate-interaction-edits.yaml
+    set:
+      postUpgrade.migrateInteractionEdits.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: nebuly-migrate-interaction-edits
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, scripts/migrate_interaction_edit_log.py]
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+            limits:
+              memory: 512Mi
+
+  - it: runs the RO tables refresh after the migration
+    template: post-upgrade_refresh-ro-tables.yaml
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: nebuly-refresh-ro-tables
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-5"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, scripts/db_refresh.py]
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+            limits:
+              memory: 512Mi
+
+  - it: uses the backend image
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: test-tag
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:test-tag
+
+  - it: uses the default backend image repository
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr.io/nebuly-ai/nebuly-backend:.+$
+
+  - it: overrides hook resources
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.refreshRoTables.resources:
+        requests:
+          cpu: 1
+        limits:
+          memory: 2Gi
+      postUpgrade.migrateInteractionEdits.enabled: true
+      postUpgrade.migrateInteractionEdits.resources:
+        requests:
+          cpu: 1
+        limits:
+          memory: 2Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 1
+            limits:
+              memory: 2Gi
+
+  - it: applies backend scheduling, volumes, pull secrets and service account
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+      serviceAccount.name: nebuly-sa
+      imagePullSecrets:
+        - name: regcred
+      backend.nodeSelector:
+        pool: backend
+      backend.tolerations:
+        - key: dedicated
+          operator: Exists
+      backend.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      backend.volumes:
+        - name: extra
+          emptyDir: {}
+      backend.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-sa
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            pool: backend
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - key: dedicated
+              operator: Exists
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: extra
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: extra
+              mountPath: /extra
+
+  - it: omits optional pod fields by default
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts

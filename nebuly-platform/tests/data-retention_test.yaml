@@ -1,0 +1,229 @@
+suite: data-retention cronjob
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - data-retention_cronjob.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a suspended cronjob running the data-retention job
+    set:
+      reprocessing.dataRetention.enabled: true
+      reprocessing.dataRetention.projectId: project-123
+    asserts:
+      - isKind:
+          of: CronJob
+      - isAPIVersion:
+          of: batch/v1
+      - equal:
+          path: metadata.name
+          value: data-retention
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-ingestion-worker
+      - equal:
+          path: spec.schedule
+          value: "0 0 30 2 *"
+      - equal:
+          path: spec.suspend
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [python, minkmaze, jobs, data-retention, nebuly, --project-id, project-123]
+
+  - it: sets the default active deadline and resources
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 604800
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+            limits:
+              memory: 1Gi
+
+  - it: overrides the active deadline and resources
+    set:
+      reprocessing.dataRetention.enabled: true
+      reprocessing.dataRetention.activeDeadlineSeconds: 3600
+      reprocessing.dataRetention.resources:
+        requests:
+          cpu: 1
+        limits:
+          memory: 4Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 3600
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 1
+            limits:
+              memory: 4Gi
+
+  - it: uses the ingestion worker image and service account
+    set:
+      reprocessing.dataRetention.enabled: true
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: test-tag
+      ingestionWorker.image.pullPolicy: Always
+      serviceAccount.name: nebuly-sa
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/worker:test-tag
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.serviceAccountName
+          value: nebuly-sa
+
+  - it: uses the default ingestion worker image repository
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: ^ghcr.io/nebuly-ai/nebuly-ingestion-worker:.+$
+
+  - it: mounts the cache volumes
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: models-cache
+            emptyDir: {}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: models-cache
+            mountPath: /var/cache/nebuly
+            readOnly: false
+
+  - it: applies pod metadata, pull secrets and scheduling
+    set:
+      reprocessing.dataRetention.enabled: true
+      imagePullSecrets:
+        - name: regcred
+      ingestionWorker.podAnnotations:
+        example.com/annotation: "yes"
+      ingestionWorker.podLabels:
+        example.com/label: "yes"
+      ingestionWorker.nodeSelector:
+        pool: workers
+      ingestionWorker.tolerations:
+        - key: dedicated
+          operator: Exists
+      ingestionWorker.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["example.com/label"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
+          value:
+            pool: workers
+      - lengthEqual:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+          count: 1
+      - exists:
+          path: spec.jobTemplate.spec.template.spec.affinity
+
+  - it: mounts the Strimzi cluster CA for in-cluster kafka
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+
+  - it: does not mount a CA for external kafka without a CA certificate
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          any: true
+          content:
+            name: kafka-cluster-ca-cert
+
+  - it: mounts the CA from the existing secret for external kafka
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.dataRetention.enabled: true
+      kafka.existingSecret.name: kafka-creds
+      kafka.existingSecret.sslCaCertKey: ca
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: kafka-creds
+              items:
+                - key: ca
+                  path: ca.crt
+
+  - it: mounts krb5 files for GSSAPI
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.dataRetention.enabled: true
+      kafka.saslMechanism: GSSAPI
+      kafka.existingSecret.name: kafka-kerberos
+      kafka.existingSecret.saslGssapiKerberosKeytabKey: keytab
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: krb5-keytab
+            secret:
+              secretName: kafka-kerberos
+              items:
+                - key: keytab
+                  path: krb5.keytab
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: krb5-config
+            mountPath: /etc/krb5.conf
+            subPath: krb5.conf

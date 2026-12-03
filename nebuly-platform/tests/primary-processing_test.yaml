@@ -1,0 +1,346 @@
+suite: primary processing cronjob and models cache
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - primary-process-all_cronjob.yaml
+  - primary-models-cache_pvc.yaml
+tests:
+  - it: renders the process-all CronJob by default
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: nebuly-process-all
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.schedule
+          value: 0 23 * * *
+      - notExists:
+          path: spec.timeZone
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 1
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 10800
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.hostIPC
+          value: false
+
+  - it: does not render the CronJob when full processing is enabled
+    template: primary-process-all_cronjob.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: honours schedule, timezone, backoff and deadline
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.schedule: "0 2 * * 1"
+      primaryProcessing.timezone: Europe/Rome
+      primaryProcessing.backoffLimit: 3
+      primaryProcessing.activeDeadlineSeconds: 600
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: 0 2 * * 1
+      - equal:
+          path: spec.timeZone
+          value: Europe/Rome
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 3
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 600
+
+  - it: runs the inference image in the init and main containers
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+      primaryProcessing.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].name
+          value: pre-start-models
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [python, entrypoints/entrypoint_process_all.py]
+
+  - it: uses the default inference image repository
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-inference:.+$
+
+  - it: wraps the command with ulimit when nofileLimit is set
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.nofileLimit: 4096
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value:
+            - sh
+            - -c
+            - ulimit -n 4096; exec "$@"
+            - "--"
+            - python
+            - entrypoints/entrypoint_process_all.py
+
+  - it: mounts a memory-backed /dev/shm by default
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: dshm
+            mountPath: /dev/shm
+
+  - it: omits /dev/shm when shmSize is empty
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.shmSize: ""
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: dshm
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: dshm
+          any: true
+
+  - it: uses an emptyDir models cache by default
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: models-cache
+            emptyDir: {}
+
+  - it: uses the models cache PVC when enabled
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.modelsCache.enabled: true
+      primaryProcessing.modelsCache.storageClassName: fast-ssd
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: models-cache
+            persistentVolumeClaim:
+              claimName: nebuly-primary-models-cache
+
+  - it: renders the primary models cache PVC when enabled
+    template: primary-models-cache_pvc.yaml
+    set:
+      primaryProcessing.modelsCache.enabled: true
+      primaryProcessing.modelsCache.size: 32Gi
+      primaryProcessing.modelsCache.storageClassName: fast-ssd
+    asserts:
+      - isKind:
+          of: PersistentVolumeClaim
+      - equal:
+          path: metadata.name
+          value: nebuly-primary-models-cache
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 32Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast-ssd
+
+  - it: does not render the primary PVC by default
+    template: primary-models-cache_pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the primary PVC when full processing is enabled
+    template: primary-models-cache_pvc.yaml
+    set:
+      fullProcessing.enabled: true
+      primaryProcessing.modelsCache.enabled: true
+      primaryProcessing.modelsCache.storageClassName: fast-ssd
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: mounts the in-cluster Kafka CA certificate
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+
+  - it: does not mount the Kafka CA certificate with external Kafka
+    template: primary-process-all_cronjob.yaml
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+          any: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+          any: true
+
+  - it: sets worker, batch job and extra env in both containers
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.env:
+        - name: MY_ENV_VAR
+          value: my-value
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CLASSIFIER_MODEL_NAME
+            value: decision-classifier
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: openai
+          not: true
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: azure_storage
+
+  - it: applies GPU resources and default GPU tolerations
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits["nvidia.com/gpu"]
+          value: 1
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 1
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+          content:
+            effect: NoSchedule
+            key: nvidia.com/gpu
+            operator: Exists
+
+  - it: applies pod settings, scheduling and extra volumes
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.hostIPC: true
+      imagePullSecrets:
+        - name: regcred
+      primaryProcessing.podAnnotations:
+        example.com/annotation: "yes"
+      primaryProcessing.podLabels:
+        team: ml
+      primaryProcessing.podSecurityContext:
+        runAsUser: 1000
+      primaryProcessing.securityContext:
+        readOnlyRootFilesystem: true
+      primaryProcessing.resources:
+        limits:
+          memory: 64Gi
+      primaryProcessing.nodeSelector:
+        pool: gpu
+      primaryProcessing.affinity:
+        podAntiAffinity: {}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.hostIPC
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.team
+          value: ml
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
+          value: 64Gi
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector.pool
+          value: gpu
+      - exists:
+          path: spec.jobTemplate.spec.template.spec.affinity
+  # primaryProcessing.volumes and primaryProcessing.volumeMounts are not covered:
+  # the CronJob indents them deeper than the surrounding list, so setting either
+  # one produces invalid YAML.

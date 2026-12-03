@@ -1,0 +1,425 @@
+suite: clean-topics cronjob
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - clean-topics_cronjob.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a suspended cronjob that never runs on schedule
+    set:
+      reprocessing.cleanTopics.enabled: true
+    asserts:
+      - isKind:
+          of: CronJob
+      - isAPIVersion:
+          of: batch/v1
+      - equal:
+          path: metadata.name
+          value: clean-topics
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-ingestion-worker
+      - equal:
+          path: spec.schedule
+          value: "0 0 30 2 *"
+      - equal:
+          path: spec.suspend
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [python, scripts/clean_topics/main.py]
+
+  - it: uses the ingestion worker image, security contexts and resources
+    set:
+      reprocessing.cleanTopics.enabled: true
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: test-tag
+      ingestionWorker.image.pullPolicy: Always
+      serviceAccount.name: nebuly-sa
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/worker:test-tag
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.serviceAccountName
+          value: nebuly-sa
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
+          value: 2600Mi
+
+  - it: uses the default ingestion worker image repository
+    set:
+      reprocessing.cleanTopics.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          pattern: ^ghcr.io/nebuly-ai/nebuly-ingestion-worker:.+$
+
+  - it: applies pod metadata, pull secrets and scheduling
+    set:
+      reprocessing.cleanTopics.enabled: true
+      imagePullSecrets:
+        - name: regcred
+      ingestionWorker.podAnnotations:
+        example.com/annotation: "yes"
+      ingestionWorker.podLabels:
+        example.com/label: "yes"
+      ingestionWorker.nodeSelector:
+        pool: workers
+      ingestionWorker.tolerations:
+        - key: dedicated
+          operator: Exists
+      ingestionWorker.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      ingestionWorker.volumes:
+        - name: extra
+          emptyDir: {}
+      ingestionWorker.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["example.com/label"]
+          value: "yes"
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
+          value:
+            pool: workers
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+          value:
+            - key: dedicated
+              operator: Exists
+      - exists:
+          path: spec.jobTemplate.spec.template.spec.affinity.nodeAffinity
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: omits optional pod fields by default
+    set:
+      reprocessing.cleanTopics.enabled: true
+    asserts:
+      - notExists:
+          path: spec.jobTemplate.spec.template.metadata.annotations
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.affinity
+
+  # --- Kafka wiring ---
+
+  - it: in-cluster kafka uses SCRAM with the Strimzi user and cluster CA
+    set:
+      reprocessing.cleanTopics.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BOOTSTRAP_SERVERS
+            value: nebuly-kafka-kafka-bootstrap.nebuly.svc:9092
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: SCRAM-SHA-512
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_USERNAME
+            value: nebuly-platform
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-platform
+                key: password
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_CA_PATH
+            value: /etc/kafka/ca.crt
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TOPIC_EVENTS_MAIN
+            value: events-main
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          any: true
+          content:
+            name: krb5-config
+
+  - it: in-cluster kafka bootstrap server follows nameOverride
+    set:
+      reprocessing.cleanTopics.enabled: true
+      kafka.nameOverride: my-kafka
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BOOTSTRAP_SERVERS
+            value: my-kafka-kafka-bootstrap.nebuly.svc:9092
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: my-kafka-cluster-ca-cert
+
+  - it: external kafka with SASL PLAIN reads credentials from the chart secret
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BOOTSTRAP_SERVERS
+            value: kafka-1.example.com:9092,kafka-2.example.com:9092
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: PLAIN
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-external-kafka
+                key: kafka-sasl-username
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-external-kafka
+                key: kafka-sasl-password
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_SSL_CA_PATH
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          any: true
+          content:
+            name: kafka-cluster-ca-cert
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          any: true
+          content:
+            name: kafka-cluster-ca-cert
+
+  - it: external kafka with an existing secret and CA certificate
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      kafka.existingSecret.name: "{{ .Release.Name }}-kafka-creds"
+      kafka.existingSecret.saslUsernameKey: user
+      kafka.existingSecret.saslPasswordKey: pass
+      kafka.existingSecret.sslCaCertKey: ca
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-kafka-creds
+                key: user
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-kafka-creds
+                key: pass
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_CA_PATH
+            value: /etc/kafka/ca.crt
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-creds
+              items:
+                - key: ca
+                  path: ca.crt
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+
+  - it: external kafka with SCRAM-SHA-512 sets the mechanism
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      kafka.saslMechanism: SCRAM-SHA-512
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: SCRAM-SHA-512
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_SASL_GSSAPI_PRINCIPAL
+
+  - it: external kafka with GSSAPI mounts krb5 config and keytab
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      kafka.saslMechanism: GSSAPI
+      kafka.saslGssapiServiceName: kafka
+      kafka.saslGssapiKerberosPrincipal: nebuly@EXAMPLE.COM
+      kafka.krb5Config: "[libdefaults]"
+      kafka.existingSecret.name: kafka-kerberos
+      kafka.existingSecret.saslGssapiKerberosKeytabKey: keytab
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: GSSAPI
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_GSSAPI_SERVICE_NAME
+            value: kafka
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_GSSAPI_PRINCIPAL
+            value: nebuly@EXAMPLE.COM
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KRB5_CONFIG
+            value: /etc/krb5.conf
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_GSSAPI_KEYTAB
+            value: /etc/krb5.keytab
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: KAFKA_SASL_USERNAME
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: krb5-config
+            configMap:
+              name: nebuly-external-kafka
+              items:
+                - key: krb5.conf
+                  path: krb5.conf
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: krb5-keytab
+            secret:
+              secretName: kafka-kerberos
+              items:
+                - key: keytab
+                  path: krb5.keytab
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: krb5-config
+            mountPath: /etc/krb5.conf
+            subPath: krb5.conf
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: krb5-keytab
+            mountPath: /etc/krb5.keytab
+            subPath: krb5.keytab
+
+  - it: passes createTopics to the worker
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      kafka.createTopics: false
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_CREATE_TOPICS
+            value: "false"

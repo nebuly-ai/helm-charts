@@ -1,0 +1,372 @@
+suite: ingestion-worker environment
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ingestion-worker_deployment.yaml
+tests:
+  - it: wires the analytic database credentials from the chart secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_SERVER
+            value: postgres.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DB
+            value: analytics
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_SCHEMA_NAME
+            value: public
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ingestion-worker
+                key: analytic-database-user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ingestion-worker
+                key: analytic-database-password
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ingestion-worker
+                key: analytic-database-password
+
+  - it: reads the analytic database credentials from an existing (templated) secret
+    set:
+      analyticDatabase.existingSecret.name: "{{ .Release.Name }}-analytics"
+      analyticDatabase.existingSecret.userKey: db-user
+      analyticDatabase.existingSecret.passwordKey: db-pass
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-analytics
+                key: db-user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-analytics
+                key: db-pass
+
+  - it: sets the worker tuning variables
+    set:
+      ingestionWorker.numWorkersInteractions: 4
+      ingestionWorker.numWorkersFeedbackActions: 2
+      ingestionWorker.statementTimeoutSeconds: 60
+      ingestionWorker.settings.dataRetentionDays: 30
+      ingestionWorker.settings.dataObscurationDays: 7
+      ingestionWorker.settings.maxNumberOfGenerationLoop: 3
+      ingestionWorker.settings.categoryGeneratorMaxIterations: 9
+      ingestionWorker.settings.skipProcessingForProjects: [project-a, project-b]
+      ingestionWorker.settings.tasks.tags: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NUMBER_OF_WORKERS_INTERACTIONS
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NUMBER_OF_WORKERS_FEEDBACK_ACTIONS
+            value: "2"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_STATEMENT_TIMEOUT_SECONDS
+            value: "60"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATA_RETENTION_DAYS
+            value: "30"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATA_OBSCURATION_DAYS
+            value: "7"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AGGREGATES_MAX_NUMBER_OF_GENERATION_LOOP
+            value: "3"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CATEGORY_GENERATOR_MAX_ITERATIONS
+            value: "9"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_PROCESSING_SKIP_PROJECTS
+            value: '["project-a","project-b"]'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TAGS_TASK
+            value: "false"
+
+  - it: renders an empty skip-projects list by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_PROCESSING_SKIP_PROJECTS
+            value: "[]"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INTERACTION_TASK
+            value: "true"
+
+  - it: only sets HEALTH_CHECK_PATH and the alembic table when configured
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HEALTH_CHECK_PATH
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_ALEMBIC_VERSION_TABLE
+          any: true
+
+  - it: sets HEALTH_CHECK_PATH and the alembic table when configured
+    set:
+      ingestionWorker.healthCheckPath: /mnt/health/healthy.timestamp
+      ingestionWorker.settings.alembicTable: alembic_worker
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HEALTH_CHECK_PATH
+            value: /mnt/health/healthy.timestamp
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_ALEMBIC_VERSION_TABLE
+            value: alembic_worker
+
+  - it: wires Kafka topics and platform service URLs
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TOPIC_EVENTS_MAIN
+            value: events-main
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_TOPIC_EVENTS_DLQ
+            value: events-dlq
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_CREATE_TOPICS
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: SCRAM-SHA-512
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_URL
+            value: http://nebuly-auth-service.nebuly.svc.cluster.local:80
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BACKEND_URL
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-ingestion-worker
+
+  - it: wires external Kafka with SASL PLAIN
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_BOOTSTRAP_SERVERS
+            value: kafka-1.example.com:9092,kafka-2.example.com:9092
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SASL_MECHANISM
+            value: PLAIN
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KAFKA_SSL_CA_PATH
+          any: true
+
+  - it: wires the Sentry settings
+    set:
+      ingestionWorker.sentry:
+        enabled: true
+        dsn: https://key@sentry.example.com/2
+        environment: prod
+        tracesSampleRate: 1
+        profilesSampleRate: 0.1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_DSN
+            value: https://key@sentry.example.com/2
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_PROFILES_SAMPLE_RATE
+            value: "0.1"
+
+  - it: appends user-provided env variables
+    set:
+      ingestionWorker.env:
+        - name: MY_ENV_VAR
+          value: my-value
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+
+  # Model provider: OpenAI vs Google
+  - it: configures the OpenAI provider and key from the chart secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: openai
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER1_MODEL_DEPLOYMENT
+            value: gpt-tier1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER2_MODEL_DEPLOYMENT
+            value: gpt-tier2
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER3_MODEL_DEPLOYMENT
+            value: gpt-tier3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_BASE_URL
+            value: https://example.openai.azure.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_VERSION
+            value: 2025-03-01-preview
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ingestion-worker
+                key: openai-api-key
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: openai
+
+  - it: reads the OpenAI key from an existing secret
+    set:
+      openAi.existingSecret.name: openai-credentials
+      openAi.existingSecret.apiKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: openai-credentials
+                key: key
+
+  - it: configures the Google provider
+    values:
+      - ../ci/google-values.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: google
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER1_MODEL_DEPLOYMENT
+            value: gemini-tier1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER3_MODEL_DEPLOYMENT
+            value: gemini-tier3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLOUD_PROJECT
+            value: example-project
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLOUD_LOCATION
+            value: europe-west1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_GENAI_USE_ENTERPRISE
+            value: "true"

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Public repo of Helm charts used by customers to install Nebuly Platform. Anything committed here is public, and so is every published chart package.
+Public repository of Helm charts used by customers to install Nebuly Platform. Anything committed here is public, and so is every published chart package.
 
 ## Layout
 
@@ -47,11 +47,26 @@ Customers upgrade in place, so renaming or removing a value, or changing a defau
 
 ## Verifying changes
 
+Each chart has the same `make` targets, run from the chart directory. CI (`.github/workflows/ci.yaml`) runs them for every chart on PRs and on `main`:
+
 ```bash
-helm lint nebuly-platform
-helm lint bootstrap-aws bootstrap-azure bootstrap-gcp   # if touched
-cd nebuly-platform && make doc && git diff --stat       # README must be committed
+make lint        # helm lint --strict --kube-version 1.36.0 with each ci/*-values.yaml
+make unit-test   # helm-unittest suites in tests/ (needs the helm-unittest plugin)
+make validate    # helm template with each ci/*-values.yaml, piped to kubeconform
+make test        # all three
+make doc && git diff --stat   # README must be committed
 ```
+
+Install the tools with `helm plugin install https://github.com/helm-unittest/helm-unittest.git --verify=false` (drop `--verify=false` on Helm 3) and `brew install kubeconform`.
+
+### Unit tests
+
+- Tests live in `<chart>/tests/*_test.yaml` and use [helm-unittest](https://github.com/helm-unittest/helm-unittest). `tests/` and `ci/` are excluded from the package by `.helmignore`.
+- `nebuly-platform` suites use `ci/minimal-values.yaml` as base values. Name a suite after the component it covers (`backend_deployment_test.yaml`).
+- Everything runs against Kubernetes 1.36 (`KUBE_VERSION` in each chart's Makefile). helm-unittest has no flag for it, so every suite starts with `capabilities: {majorVersion: "1", minorVersion: "36"}`, and `make unit-test` fails on a suite without it. When moving to a new version, update `KUBE_VERSION` and every suite together.
+- Every change to a template or to `_validation.tpl` comes with tests: one for each new branch (on and off), and a failing plus a passing case for each validation rule in `tests/validation_test.yaml`.
+- Do not assert on microservice image tags or use snapshot tests: tags change with every image update.
+- Add a values file to `ci/` when a feature needs a whole new configuration (for example external Kafka): lint and kubeconform run on every file there.
 
 `helm template` on the default values fails validation on purpose. Render with the placeholder values in `nebuly-platform/ci/test-values.yaml` (excluded from the package by `.helmignore`):
 
@@ -63,7 +78,7 @@ If a new validation rule makes that file fail, add the new required value to it 
 
 ## Releases
 
-Pushing a tag `nebuly-platform-vX.Y.Z` (matching the `Chart.yaml` version) triggers a release. CI then publishes to all three registries. Never create or push tags, and never run `make helm-push`, unless explicitly asked.
+Pushing a tag `<chart>-vX.Y.Z` (for example `nebuly-platform-vX.Y.Z`, matching the `Chart.yaml` version) triggers `.github/workflows/release.yaml`. It runs `make test` for that chart, then publishes to Docker Hub and GHCR, and to GAR for `nebuly-platform` and `bootstrap-gcp`. Never create or push tags, and never run `make helm-push`, unless explicitly asked.
 
 ## Do not commit
 
@@ -74,4 +89,4 @@ Pushing a tag `nebuly-platform-vX.Y.Z` (matching the `Chart.yaml` version) trigg
 
 - Commits follow conventional commits, lowercase and imperative: `feat: ...`, `fix: ...`, `chore: update backend`.
 - Adding a dependency with a copyleft license (LGPL, AGPL)? Add it to `NOTICE.md`.
-- Super-linter runs on PRs (markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.
+- Super-linter runs on PRs (Markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.

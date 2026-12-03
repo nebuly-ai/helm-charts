@@ -1,0 +1,31 @@
+suite: Azure disk storage class
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+templates:
+  - managed-csi-zrs.storageclass.yaml
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: renders a zone-redundant managed CSI storage class
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: StorageClass}
+      - isAPIVersion: {of: storage.k8s.io/v1}
+      - equal: {path: metadata.name, value: managed-csi-zrs}
+      - equal: {path: provisioner, value: disk.csi.azure.com}
+      - equal: {path: parameters.skuName, value: StandardSSD_ZRS}
+      - equal: {path: allowVolumeExpansion, value: true}
+      - equal: {path: reclaimPolicy, value: Delete}
+      - equal: {path: volumeBindingMode, value: WaitForFirstConsumer}
+
+  - it: uses the release namespace by default
+    asserts:
+      - equal: {path: metadata.namespace, value: nebuly-bootstrap}
+
+  - it: honours namespaceOverride
+    set:
+      namespaceOverride: custom
+    asserts:
+      - equal: {path: metadata.namespace, value: custom}

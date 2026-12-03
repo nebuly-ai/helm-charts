@@ -1,0 +1,282 @@
+suite: kafka cluster (in-cluster strimzi)
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - kafka-cluster_main.yaml
+  - kafka-cluster_broker_nodepool.yaml
+  - kafka-cluster_controller_nodepool.yaml
+  - kafka-user_main.yaml
+tests:
+  - it: renders nothing when kafka is external
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the Kafka cluster
+    template: kafka-cluster_main.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Kafka
+      - isAPIVersion:
+          of: kafka.strimzi.io/v1beta2
+      - equal:
+          path: metadata.name
+          value: nebuly-kafka
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["strimzi.io/node-pools"]
+          value: enabled
+      - equal:
+          path: metadata.annotations["strimzi.io/kraft"]
+          value: enabled
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+
+  - it: uses nameOverride for the cluster name
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.nameOverride: my-kafka
+    asserts:
+      - equal:
+          path: metadata.name
+          value: my-kafka
+
+  - it: honours the kraft setting
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.kraft: migration
+    asserts:
+      - equal:
+          path: metadata.annotations["strimzi.io/kraft"]
+          value: migration
+
+  - it: defaults kraft to enabled when empty
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.kraft: ""
+    asserts:
+      - equal:
+          path: metadata.annotations["strimzi.io/kraft"]
+          value: enabled
+
+  - it: exposes an internal TLS listener with SCRAM authentication
+    template: kafka-cluster_main.yaml
+    asserts:
+      - equal:
+          path: spec.kafka.listeners
+          value:
+            - name: plain
+              port: 9092
+              type: internal
+              tls: true
+              authentication:
+                type: scram-sha-512
+      - equal:
+          path: spec.kafka.authorization.type
+          value: simple
+      - exists:
+          path: spec.entityOperator.userOperator
+      - exists:
+          path: spec.entityOperator.topicOperator
+
+  - it: renders rack and config from values
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.rack:
+        topologyKey: example.com/zone
+      kafka.config:
+        offsets.topic.replication.factor: 1
+    asserts:
+      - equal:
+          path: spec.kafka.rack.topologyKey
+          value: example.com/zone
+      - equal:
+          path: spec.kafka.config["offsets.topic.replication.factor"]
+          value: 1
+      - equal:
+          path: spec.kafka.config["replica.selector.class"]
+          value: org.apache.kafka.common.replica.RackAwareReplicaSelector
+
+  - it: renders the broker node pool
+    template: kafka-cluster_broker_nodepool.yaml
+    set:
+      kafka.replicas: 5
+      kafka.storage.size: 50Gi
+      kafka.storage.class: fast-ssd
+      kafka.resources:
+        requests:
+          cpu: 1
+    asserts:
+      - isKind:
+          of: KafkaNodePool
+      - isAPIVersion:
+          of: kafka.strimzi.io/v1beta2
+      - equal:
+          path: metadata.name
+          value: kafka
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["strimzi.io/cluster"]
+          value: nebuly-kafka
+      - equal:
+          path: spec.replicas
+          value: 5
+      - equal:
+          path: spec.roles
+          value: [broker]
+      - equal:
+          path: spec.storage.type
+          value: persistent-claim
+      - equal:
+          path: spec.storage.size
+          value: 50Gi
+      - equal:
+          path: spec.storage.class
+          value: fast-ssd
+      - notExists:
+          path: spec.storage.deleteClaim
+      - equal:
+          path: spec.resources.requests.cpu
+          value: 1
+      - equal:
+          path: spec.resources.limits.memory
+          value: 2048Mi
+
+  - it: sets deleteClaim and affinity on the broker node pool
+    template: kafka-cluster_broker_nodepool.yaml
+    set:
+      kafka.storage.deleteClaim: true
+      kafka.storage.class: ""
+      kafka.affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+    asserts:
+      - equal:
+          path: spec.storage.deleteClaim
+          value: true
+      - notExists:
+          path: spec.storage.class
+      - equal:
+          path: spec.template.pod.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey
+          value: kubernetes.io/hostname
+
+  - it: renders the controller node pool
+    template: kafka-cluster_controller_nodepool.yaml
+    set:
+      kafka.controller.replicas: 1
+      kafka.controller.storage.size: 5Gi
+      kafka.controller.storage.class: standard
+      kafka.controller.storage.deleteClaim: true
+      kafka.controller.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+    asserts:
+      - isKind:
+          of: KafkaNodePool
+      - equal:
+          path: metadata.name
+          value: controller
+      - equal:
+          path: metadata.labels["strimzi.io/cluster"]
+          value: nebuly-kafka
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.roles
+          value: [controller]
+      - equal:
+          path: spec.storage.size
+          value: 5Gi
+      - equal:
+          path: spec.storage.class
+          value: standard
+      - equal:
+          path: spec.storage.deleteClaim
+          value: true
+      - exists:
+          path: spec.template.pod.affinity.nodeAffinity
+
+  - it: controller node pool omits optional storage fields by default
+    template: kafka-cluster_controller_nodepool.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - notExists:
+          path: spec.storage.class
+      - notExists:
+          path: spec.storage.deleteClaim
+      - equal:
+          path: spec.resources.limits.memory
+          value: 2048Mi
+
+  - it: renders the Kafka user
+    template: kafka-user_main.yaml
+    set:
+      kafka.user: platform-user
+    asserts:
+      - isKind:
+          of: KafkaUser
+      - isAPIVersion:
+          of: kafka.strimzi.io/v1beta1
+      - equal:
+          path: metadata.name
+          value: platform-user
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["strimzi.io/cluster"]
+          value: nebuly-kafka
+      - equal:
+          path: spec.authentication.type
+          value: scram-sha-512
+      - equal:
+          path: spec.authorization.type
+          value: simple
+      - lengthEqual:
+          path: spec.authorization.acls
+          count: 2
+      - contains:
+          path: spec.authorization.acls
+          content:
+            resource:
+              type: topic
+              name: "*"
+              patternType: literal
+            operations: [All]
+            host: "*"
+      - contains:
+          path: spec.authorization.acls
+          content:
+            resource:
+              type: group
+              name: "*"
+              patternType: literal
+            operations: [All]
+            host: "*"
+
+  - it: honours namespaceOverride
+    set:
+      namespaceOverride: custom-ns
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: custom-ns

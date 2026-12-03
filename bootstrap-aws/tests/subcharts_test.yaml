@@ -1,0 +1,22 @@
+suite: subchart values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/default-values.yaml
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: annotates the cluster autoscaler service account with the IAM role
+    template: charts/cluster-autoscaler/templates/serviceaccount.yaml
+    asserts:
+      - equal: {path: metadata.name, value: cluster-autoscaler}
+      - equal:
+          path: metadata.annotations["eks.amazonaws.com/role-arn"]
+          value: "arn:aws:iam::123456789012:role/cluster-autoscaler"
+
+  - it: allows snippet annotations on the ingress-nginx controller
+    template: charts/ingress-nginx/templates/controller-configmap.yaml
+    asserts:
+      - equal: {path: data.allow-snippet-annotations, value: "true"}
