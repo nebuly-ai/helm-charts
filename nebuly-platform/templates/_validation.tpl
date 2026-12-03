@@ -7,6 +7,7 @@
 {{- $messages = append $messages (include "chart.validateValues.frontend.authApiUrl" .) -}}
 {{/* Backend */}}
 {{- $messages = append $messages (include "chart.validateValues.backend.multiTenancy" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.backend.scheduler.replicaCount" .) -}}
 {{/* Auth Service */}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresServer" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresUser" .) -}}
@@ -402,6 +403,13 @@ values: aiModels.sync.source.clientSecret
 {{- if not (contains .Values.backend.settings.multiTenancyMode "dynamic_schema static_schema") -}}
 values: backend.settings.multiTenancyMode
   `multiTenancyMode` should be one of the following values: dynamic_schema, static_schema
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.backend.scheduler.replicaCount" -}}
+{{- if gt (int .Values.backend.scheduler.replicaCount) 1 -}}
+values: backend.scheduler.replicaCount
+  `replicaCount` must be 0 or 1
 {{- end -}}
 {{- end -}}
 

@@ -9,7 +9,7 @@ metadata:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
     argocd.argoproj.io/sync-wave: '3'
 spec:
-  replicas: 1
+  replicas: {{ .Values.backend.scheduler.replicaCount }}
   selector:
     matchLabels:
       {{- include "backendScheduler.selectorLabels" . | nindent 6 }}

@@ -107,6 +107,8 @@ backend:
       memory: 1024Mi
 
   scheduler:
+    # -- Number of scheduler replicas. Must be 0 or 1.
+    replicaCount: 1
     livenessProbe:
       httpGet:
         path: /healthz
