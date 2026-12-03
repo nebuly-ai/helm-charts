@@ -17,42 +17,6 @@ permissions:
   contents: read
 
 jobs:
-  Changes:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      # Every chart is tested on manual runs.
-      nebuly-platform: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.nebuly-platform == 'true' }}
-      bootstrap-aws: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bootstrap-aws == 'true' }}
-      bootstrap-azure: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bootstrap-azure == 'true' }}
-      bootstrap-gcp: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.bootstrap-gcp == 'true' }}
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-
-      - name: Detect changed charts
-        id: filter
-        uses: dorny/paths-filter@v4
-        with:
-          filters: |
-            ci: &ci
-              - .github/workflows/ci.yaml
-              - .github/actions/setup-chart-tools/**
-            nebuly-platform:
-              - *ci
-              - nebuly-platform/**
-            bootstrap-aws:
-              - *ci
-              - bootstrap-aws/**
-            bootstrap-azure:
-              - *ci
-              - bootstrap-azure/**
-            bootstrap-gcp:
-              - *ci
-              - bootstrap-gcp/**
-
   Lint:
     uses: ./.github/workflows/lint.yaml
     # A called workflow cannot get more permissions than its caller grants.
@@ -60,13 +24,8 @@ jobs:
       contents: read
       statuses: write
 
-  nebuly-platform:
-    needs: Changes
-    if: needs.Changes.outputs.nebuly-platform == 'true'
+  Test:
     runs-on: blacksmith-2vcpu-ubuntu-2404
-    defaults:
-      run:
-        working-directory: nebuly-platform
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -76,148 +35,116 @@ jobs:
         with:
           go: "true"
 
-      - name: Check vendored dependencies
+      # nebuly-platform
+      - name: "nebuly-platform: check vendored dependencies"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
         run: |
-          helm dependency list . | tee /tmp/deps.txt
-          if tail -n +2 /tmp/deps.txt | grep -v '^\s*$' | grep -vqE '\sok\s*$'; then
+          helm dependency list . | tee "$RUNNER_TEMP/deps.txt"
+          if tail -n +2 "$RUNNER_TEMP/deps.txt" | grep -v '^\s*$' | grep -vqE '\sok\s*$'; then
             echo "::error::Vendored dependencies are out of sync with Chart.yaml. Run 'helm dependency update nebuly-platform' and commit charts/ and Chart.lock."
             exit 1
           fi
 
-      - name: Lint (ci/*-values.yaml)
+      - name: "nebuly-platform: lint"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
         run: make lint
 
-      - name: Validation and template unit tests
+      - name: "nebuly-platform: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
         run: make unit-test
 
-      - name: Validate manifests (kubeconform)
+      - name: "nebuly-platform: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
         run: make validate
 
-      - name: Check documentation is up to date
+      - name: "nebuly-platform: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: nebuly-platform
         run: |
           make doc
-          if ! git diff --exit-code; then
+          if ! git diff --exit-code -- .; then
             echo "::error::Documentation not up to date. Run 'make doc' in nebuly-platform and commit the changes."
             exit 1
           fi
 
-  bootstrap-aws:
-    needs: Changes
-    if: needs.Changes.outputs.bootstrap-aws == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    defaults:
-      run:
+      # bootstrap-aws
+      - name: "bootstrap-aws: lint"
+        if: ${{ !cancelled() }}
         working-directory: bootstrap-aws
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-
-      - name: Set up chart tools
-        uses: ./.github/actions/setup-chart-tools
-        with:
-          go: "true"
-
-      - name: Lint (ci/default-values.yaml)
         run: make lint
 
-      - name: Unit tests
+      - name: "bootstrap-aws: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
         run: make unit-test
 
-      - name: Validate manifests (kubeconform)
+      - name: "bootstrap-aws: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
         run: make validate
 
-      - name: Check documentation is up to date
+      - name: "bootstrap-aws: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-aws
         run: |
           make doc
-          if ! git diff --exit-code; then
+          if ! git diff --exit-code -- .; then
             echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-aws and commit the changes."
             exit 1
           fi
 
-  bootstrap-azure:
-    needs: Changes
-    if: needs.Changes.outputs.bootstrap-azure == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    defaults:
-      run:
+      # bootstrap-azure
+      - name: "bootstrap-azure: lint"
+        if: ${{ !cancelled() }}
         working-directory: bootstrap-azure
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-
-      - name: Set up chart tools
-        uses: ./.github/actions/setup-chart-tools
-        with:
-          go: "true"
-
-      - name: Lint (default values)
         run: make lint
 
-      - name: Unit tests
+      - name: "bootstrap-azure: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
         run: make unit-test
 
-      - name: Validate manifests (kubeconform)
+      - name: "bootstrap-azure: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
         run: make validate
 
-      - name: Check documentation is up to date
+      - name: "bootstrap-azure: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-azure
         run: |
           make doc
-          if ! git diff --exit-code; then
+          if ! git diff --exit-code -- .; then
             echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-azure and commit the changes."
             exit 1
           fi
 
-  bootstrap-gcp:
-    needs: Changes
-    if: needs.Changes.outputs.bootstrap-gcp == 'true'
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    defaults:
-      run:
+      # bootstrap-gcp
+      - name: "bootstrap-gcp: lint"
+        if: ${{ !cancelled() }}
         working-directory: bootstrap-gcp
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v7
-
-      - name: Set up chart tools
-        uses: ./.github/actions/setup-chart-tools
-        with:
-          go: "true"
-
-      - name: Lint (default values)
         run: make lint
 
-      - name: Unit tests
+      - name: "bootstrap-gcp: unit tests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
         run: make unit-test
 
-      - name: Validate manifests (kubeconform)
+      - name: "bootstrap-gcp: validate manifests"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
         run: make validate
 
-      - name: Check documentation is up to date
+      - name: "bootstrap-gcp: check documentation"
+        if: ${{ !cancelled() }}
+        working-directory: bootstrap-gcp
         run: |
           make doc
-          if ! git diff --exit-code; then
+          if ! git diff --exit-code -- .; then
             echo "::error::Documentation not up to date. Run 'make doc' in bootstrap-gcp and commit the changes."
             exit 1
           fi
-
-  # Single required status check for branch protection: charts skipped by the path filter count as passed.
-  CI-OK:
-    if: always()
-    needs:
-      - Lint
-      - nebuly-platform
-      - bootstrap-aws
-      - bootstrap-azure
-      - bootstrap-gcp
-    runs-on: blacksmith-2vcpu-ubuntu-2404
-    steps:
-      - name: Check results
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "Job results: $RESULTS"
-          for result in $RESULTS; do
-            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
-              exit 1
-            fi
-          done

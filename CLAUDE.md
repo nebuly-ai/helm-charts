@@ -47,7 +47,7 @@ Customers upgrade in place, so renaming or removing a value, or changing a defau
 
 ## Verifying changes
 
-Each chart has the same `make` targets, run from the chart directory. CI (`.github/workflows/ci.yaml`) runs them for every changed chart on PRs and on `main`:
+Each chart has the same `make` targets, run from the chart directory. CI (`.github/workflows/ci.yaml`) runs them for every chart on PRs and on `main`:
 
 ```bash
 make lint        # helm lint --strict --kube-version 1.36.0 with each ci/*-values.yaml
