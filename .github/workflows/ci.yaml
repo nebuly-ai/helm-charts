@@ -55,6 +55,10 @@ jobs:
 
   Lint:
     uses: ./.github/workflows/lint.yaml
+    # A called workflow cannot get more permissions than its caller grants.
+    permissions:
+      contents: read
+      statuses: write
 
   nebuly-platform:
     needs: Changes
