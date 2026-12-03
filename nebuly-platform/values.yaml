@@ -1728,8 +1728,6 @@ loki:
       tag: 3.6.5
       # -- Docker image pull policy
       pullPolicy: IfNotPresent
-    podLabels:
-      app.kubernetes.io/part-of: "nebuly-platform"
     commonConfig:
       replication_factor: 1
     schemaConfig:
@@ -1777,8 +1775,6 @@ loki:
 
   singleBinary:
     replicas: 1
-    podLabels:
-      app.kubernetes.io/part-of: "nebuly-platform"
     resources:
       requests:
         cpu: 50m
