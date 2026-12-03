@@ -1145,16 +1145,26 @@ telemetry:
   # -- If True, enable the notification integration for telemetry.
   notifications:
     enabled: false
-  # -- If True, enable the Promtail log collector. Only logs from Nebuly's
-  # containers will be collected.
-  promtail:
+  # -- Settings of the Grafana Alloy log collector, which replaces Promtail. It runs on
+  # every node and collects only the logs of Nebuly's containers, for the in-cluster Loki
+  # (`loki.enabled`) and, with `sendLogs`, for Nebuly. The deprecated `telemetry.promtail.enabled`
+  # and `telemetry.promtail.sendLogs` are still honored when set.
+  # @default -- -
+  alloy:
+    # -- If True, deploy the Alloy log collector. It is only deployed when the logs have
+    # a destination: `loki.enabled` or `telemetry.alloy.sendLogs`.
     enabled: true
-    # -- If enabled, the logs collected will be also sent to Nebuly.
+    # -- If True, also send the collected logs to Nebuly, with the telemetry credentials.
     sendLogs: false
     image:
-      repository: docker.io/grafana/promtail
+      # -- Alloy image repository.
+      repository: docker.io/grafana/alloy
+      # -- Alloy image tag.
+      tag: v1.22.0
+      # -- Alloy image pull policy.
       pullPolicy: IfNotPresent
-      tag: main-2def797
+    # -- Resources of the Alloy container.
+    resources: {}
 
 # @default -- -
 auth:

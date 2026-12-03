@@ -1,4 +1,4 @@
-suite: promtail rbac
+suite: alloy rbac
 capabilities:
   majorVersion: "1"
   minorVersion: "36"
@@ -8,9 +8,11 @@ release:
   name: nebuly
   namespace: nebuly
 templates:
-  - promtail.rbac.yaml
+  - alloy_rbac.yaml
+  - _alloy.tpl
 tests:
   - it: renders a ServiceAccount, ClusterRole and ClusterRoleBinding by default
+    template: alloy_rbac.yaml
     asserts:
       - hasDocuments:
           count: 3
@@ -25,23 +27,26 @@ tests:
         documentIndex: 2
       - equal:
           path: metadata.name
-          value: nebuly-promtail
+          value: nebuly-alloy
 
   - it: is not rendered when telemetry is disabled
+    template: alloy_rbac.yaml
     set:
       telemetry.enabled: false
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: is not rendered when promtail is disabled
+  - it: is not rendered when alloy is disabled
+    template: alloy_rbac.yaml
     set:
-      telemetry.promtail.enabled: false
+      telemetry.alloy.enabled: false
     asserts:
       - hasDocuments:
           count: 0
 
   - it: places the ServiceAccount in the release namespace
+    template: alloy_rbac.yaml
     documentIndex: 0
     asserts:
       - equal:
@@ -49,30 +54,32 @@ tests:
           value: nebuly
       - equal:
           path: metadata.labels["app.kubernetes.io/component"]
-          value: promtail
+          value: alloy
 
-  - it: grants read-only access to nodes, services and pods
+  - it: grants read-only access to pods only
+    template: alloy_rbac.yaml
     documentIndex: 1
     asserts:
       - equal:
           path: rules
           value:
             - apiGroups: [""]
-              resources: [nodes, services, pods]
-              verbs: [get, watch, list]
+              resources: [pods]
+              verbs: [get, list, watch]
 
-  - it: binds the ClusterRole to the promtail ServiceAccount
+  - it: binds the ClusterRole to the alloy ServiceAccount
+    template: alloy_rbac.yaml
     documentIndex: 2
     asserts:
       - equal:
           path: subjects
           value:
             - kind: ServiceAccount
-              name: nebuly-promtail
+              name: nebuly-alloy
               namespace: nebuly
       - equal:
           path: roleRef
           value:
             kind: ClusterRole
-            name: nebuly-promtail
+            name: nebuly-alloy
             apiGroup: rbac.authorization.k8s.io

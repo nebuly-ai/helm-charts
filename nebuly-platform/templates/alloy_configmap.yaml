@@ -1,0 +1,13 @@
+{{- if include "alloy.enabled" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "alloy.fullname" . }}-config
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "alloy.labels" . | nindent 4 }}
+  annotations:
+    {{- include "nebuly-platform.annotations" . | nindent 4 }}
+data:
+  config.alloy: {{ include "alloy.config" . | quote }}
+{{- end }}

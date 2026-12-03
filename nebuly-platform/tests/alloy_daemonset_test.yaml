@@ -1,0 +1,265 @@
+suite: alloy daemonset
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - alloy_daemonset.yaml
+  - _alloy.tpl
+tests:
+  - it: is rendered by default
+    template: alloy_daemonset.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: DaemonSet
+      - equal:
+          path: metadata.name
+          value: nebuly-alloy
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: alloy
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-alloy
+
+  - it: is not rendered when telemetry is disabled
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when alloy is disabled
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is rendered without Loki when logs are sent to Nebuly
+    template: alloy_daemonset.yaml
+    set:
+      loki.enabled: false
+      telemetry.alloy.sendLogs: true
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: uses the configured image
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.image.repository: registry.example.com/alloy
+      telemetry.alloy.image.tag: v1.0.0
+      telemetry.alloy.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/alloy:v1.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/var/lib/alloy/data
+            - --server.http.listen-addr=0.0.0.0:12345
+
+  - it: uses the default image repository
+    template: alloy_daemonset.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^docker.io/grafana/alloy:.+$
+
+  - it: sets resources only when configured
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.resources:
+        limits:
+          memory: 256Mi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            limits:
+              memory: 256Mi
+
+  - it: has no resources by default
+    template: alloy_daemonset.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].resources
+
+  - it: rolls pods when the config changes
+    template: alloy_daemonset.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: ^[a-f0-9]{64}$
+
+  - it: is ready when Alloy reports ready
+    template: alloy_daemonset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /-/ready
+            port: http
+
+  - it: mounts host logs read-only, the config map and the positions volume
+    template: alloy_daemonset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: nebuly-alloy-config
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: logs
+            hostPath:
+              path: /var/log
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: logs
+            mountPath: /var/log
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: varlibdockercontainers
+            mountPath: /var/lib/docker/containers
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HOSTNAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+
+  - it: reads the telemetry credentials from the chart secret when tenant and API key are set
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.tenant: acme
+      telemetry.apiKey: key123
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_TENANT
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-api-key
+                optional: true
+
+  - it: reads the telemetry credentials from the existing secret otherwise
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.existingSecret.name: my-telemetry
+      telemetry.existingSecret.tenantKey: tenant
+      telemetry.existingSecret.apiKeyKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_TENANT
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry
+                key: tenant
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry
+                key: key
+                optional: true
+
+  - it: tolerates spot nodes and the GPU nodes by default
+    template: alloy_daemonset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: kubernetes.azure.com/scalesetpriority
+            operator: Equal
+            value: spot
+            effect: NoSchedule
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            effect: NoSchedule
+            key: nvidia.com/gpu
+            operator: Exists
+
+  - it: adds primary processing and ClickHouse tolerations
+    template: alloy_daemonset.yaml
+    set:
+      primaryProcessing.tolerations:
+        - key: gpu
+          operator: Exists
+      clickhouse.tolerations:
+        - key: clickhouse
+          operator: Exists
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.tolerations
+          count: 3
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: gpu
+            operator: Exists
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: clickhouse
+            operator: Exists
+
+  - it: only tolerates spot nodes without extra tolerations
+    template: alloy_daemonset.yaml
+    set:
+      primaryProcessing.tolerations: []
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.tolerations
+          count: 1

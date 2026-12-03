@@ -738,6 +738,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | strimzi.enabled | bool | `false` |  |
 | strimzi.generatePodDisruptionBudget | bool | `false` |  |
 | strimzi.resources.requests.cpu | string | `"50m"` |  |
+| telemetry.alloy | object | - | Settings of the Grafana Alloy log collector, which replaces Promtail. It runs on every node and collects only the logs of Nebuly's containers, for the in-cluster Loki (`loki.enabled`) and, with `sendLogs`, for Nebuly. The deprecated `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are still honored when set. |
+| telemetry.alloy.enabled | bool | `true` | If True, deploy the Alloy log collector. It is only deployed when the logs have a destination: `loki.enabled` or `telemetry.alloy.sendLogs`. |
+| telemetry.alloy.image.pullPolicy | string | `"IfNotPresent"` | Alloy image pull policy. |
+| telemetry.alloy.image.repository | string | `"docker.io/grafana/alloy"` | Alloy image repository. |
+| telemetry.alloy.image.tag | string | `"v1.22.0"` | Alloy image tag. |
+| telemetry.alloy.resources | object | `{}` | Resources of the Alloy container. |
+| telemetry.alloy.sendLogs | bool | `false` | If True, also send the collected logs to Nebuly, with the telemetry credentials. |
 | telemetry.apiKey | string | `""` | The API key used to authenticate with the telemetry service. To be provided only when not using an existing secret (see telemetry.existingSecret value below). |
 | telemetry.enabled | bool | `true` | If True, enable telemetry collection. Collected telemetry data consists of anonymous usage statistics and error reports. |
 | telemetry.existingSecret | object | - | Use an existing secret for telemetry credentials. |
@@ -747,8 +754,6 @@ The command removes all the Kubernetes components associated with the chart and 
 | telemetry.gtmId | string | `""` | The Google Tag Manager (GTM) Id. |
 | telemetry.mixpanel | object | `{"enabled":true}` | If True, enable the Mixpanel integration for telemetry. |
 | telemetry.notifications | object | `{"enabled":false}` | If True, enable the notification integration for telemetry. |
-| telemetry.promtail | object | `{"enabled":true,"image":{"pullPolicy":"IfNotPresent","repository":"docker.io/grafana/promtail","tag":"main-2def797"},"sendLogs":false}` | If True, enable the Promtail log collector. Only logs from Nebuly's containers will be collected. |
-| telemetry.promtail.sendLogs | bool | `false` | If enabled, the logs collected will be also sent to Nebuly. |
 | telemetry.proxyUrl | string | `""` | The URL of the proxy server used to send telemetry data through. |
 | telemetry.tenant | string | `""` | Code of the tenant to which the telemetry data will be associated. To be provided only when not using an existing secret (see telemetry.existingSecret value below). |
 
