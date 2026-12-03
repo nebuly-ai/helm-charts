@@ -1,0 +1,309 @@
+suite: slack-bot deployment
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - slack-bot_deployment.yaml
+set:
+  slackBot.publicUrl: https://slack.example.com
+  slackBot.encryptionKey: enc-key
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a Deployment when enabled
+    set:
+      slackBot.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-slack-bot
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-slack-bot
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: slack-bot
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: http
+              containerPort: 8090
+              protocol: TCP
+
+  - it: honours fullnameOverride and namespaceOverride
+    set:
+      slackBot.enabled: true
+      slackBot.fullnameOverride: bot
+      namespaceOverride: other
+    asserts:
+      - equal:
+          path: metadata.name
+          value: bot
+      - equal:
+          path: metadata.namespace
+          value: other
+
+  - it: uses the configured image
+    set:
+      slackBot.enabled: true
+      slackBot.image.repository: registry.example.com/slack-bot
+      slackBot.image.tag: "2.0.0"
+      slackBot.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/slack-bot:2.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the default image repository
+    set:
+      slackBot.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr.io/nebuly-ai/nebuly-slack-bot:.+$
+
+  - it: wires public and in-cluster URLs into the environment
+    set:
+      slackBot.enabled: true
+      mcpServer.apiEndpoint: https://mcp.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BOT_URL
+            value: https://slack.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_URL
+            value: https://platform.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTHORIZATION_SERVER_URL
+            value: https://platform.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_SERVER_URL
+            value: https://mcp.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROOT_PATH
+            value: /slackbot
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "TENANT_REGISTRY_URL")].value
+          pattern: ^http://nebuly-auth-service\.nebuly\.svc\.cluster\.local:\d+$
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "BACKEND_URL")].value
+          pattern: ^http://nebuly-backend\.nebuly\.svc\.cluster\.local:\d+
+
+  - it: only reads the encryption key when no optional credentials are set
+    set:
+      slackBot.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_BOT_ENCRYPTION_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack-bot
+                key: slack-bot-encryption-key
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: SLACK_CLIENT_ID
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: SLACK_CLIENT_SECRET
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: SLACK_APP_TOKEN
+
+  - it: reads required credentials from the chart secret when set in values
+    set:
+      slackBot.enabled: true
+      slackBot.clientId: client-id
+      slackBot.clientSecret: client-secret
+      slackBot.appToken: app-token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack-bot
+                key: slack-client-id
+                optional: false
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack-bot
+                key: slack-client-secret
+                optional: false
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_APP_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack-bot
+                key: slack-app-token
+                optional: false
+
+  - it: reads optional credentials from an existing secret with custom keys
+    set:
+      slackBot.enabled: true
+      slackBot.encryptionKey: ""
+      slackBot.existingSecret.name: "{{ .Release.Name }}-slack"
+      slackBot.existingSecret.clientIdKey: id
+      slackBot.existingSecret.clientSecretKey: secret
+      slackBot.existingSecret.appTokenKey: token
+      slackBot.existingSecret.encryptionKeyKey: enc
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack
+                key: id
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack
+                key: secret
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_APP_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack
+                key: token
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_BOT_ENCRYPTION_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-slack
+                key: enc
+
+  - it: falls back to default keys when key names are empty
+    set:
+      slackBot.enabled: true
+      slackBot.clientId: client-id
+      slackBot.existingSecret.clientIdKey: ""
+      slackBot.existingSecret.encryptionKeyKey: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "SLACK_CLIENT_ID")].valueFrom.secretKeyRef.key
+          value: slack-client-id
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "SLACK_BOT_ENCRYPTION_KEY")].valueFrom.secretKeyRef.key
+          value: slack-bot-encryption-key
+
+  - it: defines liveness and readiness probes
+    set:
+      slackBot.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /readyz
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /healthz
+            port: http
+
+  - it: applies resources, security contexts, tolerations and pod metadata
+    set:
+      slackBot.enabled: true
+      slackBot.resources:
+        limits:
+          memory: 1Gi
+      slackBot.tolerations:
+        - key: dedicated
+          operator: Exists
+      slackBot.podAnnotations:
+        foo: bar
+      slackBot.podLabels:
+        extra: label
+      imagePullSecrets:
+        - name: regcred
+      serviceAccount.name: custom-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1Gi
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - key: dedicated
+              operator: Exists
+      - equal:
+          path: spec.template.metadata.annotations.foo
+          value: bar
+      - equal:
+          path: spec.template.metadata.labels.extra
+          value: label
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: custom-sa
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: omits optional pod settings by default
+    set:
+      slackBot.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets

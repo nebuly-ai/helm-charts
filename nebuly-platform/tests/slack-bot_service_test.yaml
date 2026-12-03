@@ -1,0 +1,55 @@
+suite: slack-bot service
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - slack-bot_service.yaml
+set:
+  slackBot.publicUrl: https://slack.example.com
+  slackBot.encryptionKey: enc-key
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: exposes the http port
+    set:
+      slackBot.enabled: true
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: metadata.name
+          value: nebuly-slack-bot
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports
+          value:
+            - port: 80
+              targetPort: http
+              protocol: TCP
+              name: http
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: nebuly-slack-bot
+
+  - it: honours service type and port
+    set:
+      slackBot.enabled: true
+      slackBot.service.type: LoadBalancer
+      slackBot.service.port: 9000
+    asserts:
+      - equal:
+          path: spec.type
+          value: LoadBalancer
+      - equal:
+          path: spec.ports[0].port
+          value: 9000

@@ -1,0 +1,21 @@
+# Google (Vertex AI) model provider with models stored in a GCS bucket.
+frontend:
+  backendApiUrl: "https://backend.example.com"
+  authApiUrl: "https://auth.example.com"
+auth:
+  postgresServer: "postgres.example.com"
+  postgresUser: "auth-user"
+  postgresPassword: "auth-password"
+analyticDatabase:
+  server: "postgres.example.com"
+  user: "analytics-user"
+  password: "analytics-password"
+google:
+  enabled: true
+  project: "example-project"
+  location: "europe-west1"
+  tier1ModelDeployment: "gemini-tier1"
+  tier2ModelDeployment: "gemini-tier2"
+  tier3ModelDeployment: "gemini-tier3"
+aiModels:
+  registry: gcp_bucket

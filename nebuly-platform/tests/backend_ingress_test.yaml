@@ -1,0 +1,130 @@
+suite: backend ingress
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_ingress.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a networking.k8s.io/v1 Ingress pointing at the backend service
+    set:
+      backend.ingress.enabled: true
+      backend.ingress.hosts:
+        - host: backend.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Ingress
+      - isAPIVersion:
+          of: networking.k8s.io/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-backend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-backend
+      - equal:
+          path: spec.rules[0].host
+          value: backend.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0]
+          value:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nebuly-backend
+                port:
+                  number: 80
+      - notExists:
+          path: spec.ingressClassName
+      - notExists:
+          path: spec.tls
+
+  - it: sets the ingress class, annotations and TLS
+    set:
+      backend.ingress.enabled: true
+      backend.ingress.className: nginx
+      backend.ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+      backend.ingress.tls:
+        - secretName: backend-tls
+          hosts:
+            - backend.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - backend.example.com
+              secretName: backend-tls
+
+  - it: renders one rule per host and one path per entry
+    set:
+      backend.ingress.enabled: true
+      backend.service.port: 8080
+      backend.ingress.hosts:
+        - host: a.example.com
+          paths:
+            - path: /api
+              pathType: Prefix
+            - path: /v2
+        - host: b.example.com
+          paths:
+            - path: /
+              pathType: Exact
+    asserts:
+      - lengthEqual:
+          path: spec.rules
+          count: 2
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 2
+      - notExists:
+          path: spec.rules[0].http.paths[1].pathType
+      - equal:
+          path: spec.rules[1].http.paths[0].backend.service.port.number
+          value: 8080
+
+  - it: uses the legacy API and ingress class annotation on old clusters
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "17"
+    set:
+      backend.ingress.enabled: true
+      backend.ingress.className: nginx
+    asserts:
+      - isAPIVersion:
+          of: networking.k8s.io/v1beta1
+      - equal:
+          path: metadata.annotations["kubernetes.io/ingress.class"]
+          value: nginx
+      - notExists:
+          path: spec.ingressClassName
+      - equal:
+          path: spec.rules[0].http.paths[0].backend
+          value:
+            serviceName: nebuly-backend
+            servicePort: 80

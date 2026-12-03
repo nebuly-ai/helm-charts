@@ -1,0 +1,361 @@
+suite: full-processing deployment and models cache
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - full-processing_deployment.yaml
+  - full-processing-models-cache_pvc.yaml
+tests:
+  - it: does not render anything by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a single-replica Deployment when enabled
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-full-processing
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-full-processing
+      - equal:
+          path: spec.template.spec.hostIPC
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 101
+
+  - it: runs the inference image in both containers
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+      primaryProcessing.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: pre-start-models
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: [python, entrypoints/entrypoint_pre_start_models.py]
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, entrypoints/entrypoint_loop_jobs.py]
+
+  - it: uses the default inference image repository
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-inference:.+$
+
+  - it: wraps the command with ulimit when nofileLimit is set
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.nofileLimit: 65536
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - sh
+            - -c
+            - ulimit -n 65536; exec "$@"
+            - "--"
+            - python
+            - entrypoints/entrypoint_loop_jobs.py
+
+  - it: mounts a memory-backed /dev/shm by default
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: dshm
+            mountPath: /dev/shm
+      - contains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: dshm
+            mountPath: /dev/shm
+
+  - it: omits /dev/shm when shmSize is empty
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.shmSize: ""
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: dshm
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: dshm
+          any: true
+
+  - it: uses an emptyDir models cache by default
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: models-cache
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: models-cache
+            mountPath: /var/cache/nebuly
+            readOnly: false
+
+  - it: uses the models cache PVC when enabled
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.modelsCache.enabled: true
+      fullProcessing.modelsCache.storageClassName: fast-ssd
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: models-cache
+            persistentVolumeClaim:
+              claimName: nebuly-full-processing-models-cache
+
+  - it: renders the models cache PVC with size and storage class
+    template: full-processing-models-cache_pvc.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.modelsCache.enabled: true
+      fullProcessing.modelsCache.size: 64Gi
+      fullProcessing.modelsCache.storageClassName: fast-ssd
+    asserts:
+      - isKind:
+          of: PersistentVolumeClaim
+      - equal:
+          path: metadata.name
+          value: nebuly-full-processing-models-cache
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 64Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast-ssd
+
+  - it: does not render the PVC when full processing is disabled
+    template: full-processing-models-cache_pvc.yaml
+    set:
+      fullProcessing.modelsCache.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the PVC when the models cache is disabled
+    template: full-processing-models-cache_pvc.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: mounts the in-cluster Kafka CA certificate
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+
+  - it: does not mount the Kafka CA certificate with external Kafka
+    template: full-processing_deployment.yaml
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+          any: true
+
+  - it: sets the worker and batch job environment in both containers
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.env:
+        - name: MY_ENV_VAR
+          value: my-value
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENRICH_INTERACTION_MODEL_NAME
+            value: interaction-analyzer-7b-v2
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: azure_storage
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ingestion-worker
+                key: analytic-database-user
+
+  - it: applies GPU resources and default GPU tolerations
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits["nvidia.com/gpu"]
+          value: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 1
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            effect: NoSchedule
+            key: nvidia.com/gpu
+            operator: Exists
+
+  - it: applies pod settings, scheduling and extra volumes
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.hostIPC: true
+      fullProcessing.deploymentStrategy:
+        type: RollingUpdate
+      imagePullSecrets:
+        - name: regcred
+      fullProcessing.podAnnotations:
+        example.com/annotation: "yes"
+      fullProcessing.podLabels:
+        team: ml
+      fullProcessing.securityContext:
+        readOnlyRootFilesystem: true
+      fullProcessing.nodeSelector:
+        pool: gpu
+      fullProcessing.affinity:
+        podAntiAffinity: {}
+      fullProcessing.volumes:
+        - name: extra
+          emptyDir: {}
+      fullProcessing.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - equal:
+          path: spec.template.spec.hostIPC
+          value: true
+      - equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: ml
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: gpu
+      - exists:
+          path: spec.template.spec.affinity
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+      - contains:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra

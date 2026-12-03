@@ -1,0 +1,75 @@
+suite: promtail rbac
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - promtail.rbac.yaml
+tests:
+  - it: renders a ServiceAccount, ClusterRole and ClusterRoleBinding by default
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: ServiceAccount
+        documentIndex: 0
+      - isKind:
+          of: ClusterRole
+        documentIndex: 1
+      - isKind:
+          of: ClusterRoleBinding
+        documentIndex: 2
+      - equal:
+          path: metadata.name
+          value: nebuly-promtail
+
+  - it: is not rendered when telemetry is disabled
+    set:
+      telemetry.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is not rendered when promtail is disabled
+    set:
+      telemetry.promtail.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: places the ServiceAccount in the release namespace
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: promtail
+
+  - it: grants read-only access to nodes, services and pods
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [nodes, services, pods]
+              verbs: [get, watch, list]
+
+  - it: binds the ClusterRole to the promtail ServiceAccount
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: nebuly-promtail
+              namespace: nebuly
+      - equal:
+          path: roleRef
+          value:
+            kind: ClusterRole
+            name: nebuly-promtail
+            apiGroup: rbac.authorization.k8s.io

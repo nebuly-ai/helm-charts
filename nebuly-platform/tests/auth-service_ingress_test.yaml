@@ -1,0 +1,141 @@
+suite: auth-service ingress
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - auth-service_ingress.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a networking.k8s.io/v1 Ingress pointing at the auth-service service
+    set:
+      auth.ingress.enabled: true
+      auth.ingress.hosts:
+        - host: auth.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Ingress
+      - isAPIVersion:
+          of: networking.k8s.io/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-auth-service
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-auth-service
+      - equal:
+          path: spec.rules[0].host
+          value: auth.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0]
+          value:
+            path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: nebuly-auth-service
+                port:
+                  number: 80
+      - notExists:
+          path: spec.ingressClassName
+      - notExists:
+          path: spec.tls
+
+  - it: sets the ingress class, annotations and TLS
+    set:
+      auth.ingress.enabled: true
+      auth.ingress.className: nginx
+      auth.ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+      auth.ingress.tls:
+        - secretName: auth-tls
+          hosts:
+            - auth.example.com
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.tls
+          value:
+            - hosts:
+                - auth.example.com
+              secretName: auth-tls
+
+  - it: renders one rule per host and one path per entry
+    set:
+      auth.ingress.enabled: true
+      auth.service.port: 8080
+      auth.ingress.hosts:
+        - host: a.example.com
+          paths:
+            - path: /api
+              pathType: Prefix
+            - path: /v2
+        - host: b.example.com
+          paths:
+            - path: /
+              pathType: Exact
+    asserts:
+      - lengthEqual:
+          path: spec.rules
+          count: 2
+      - lengthEqual:
+          path: spec.rules[0].http.paths
+          count: 2
+      - notExists:
+          path: spec.rules[0].http.paths[1].pathType
+      - equal:
+          path: spec.rules[1].http.paths[0].backend.service.port.number
+          value: 8080
+
+  - it: uses the legacy API and ingress class annotation on old clusters
+    capabilities:
+      majorVersion: "1"
+      minorVersion: "17"
+    set:
+      auth.ingress.enabled: true
+      auth.ingress.className: nginx
+    asserts:
+      - isAPIVersion:
+          of: networking.k8s.io/v1beta1
+      - equal:
+          path: metadata.annotations["kubernetes.io/ingress.class"]
+          value: nginx
+      - notExists:
+          path: spec.ingressClassName
+      - equal:
+          path: spec.rules[0].http.paths[0].backend
+          value:
+            serviceName: nebuly-auth-service
+            servicePort: 80
+
+  - it: exposes the default /auth path
+    set:
+      auth.ingress.enabled: true
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /auth
+      - equal:
+          path: spec.rules[0].http.paths[0].pathType
+          value: ImplementationSpecific

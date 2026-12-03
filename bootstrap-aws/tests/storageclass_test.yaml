@@ -1,0 +1,47 @@
+suite: EBS storage classes
+templates:
+  - gp2-csi.storageclass.yaml
+  - gp3-csi.storageclass.yaml
+values:
+  - ../ci/default-values.yaml
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: renders the gp2 storage class on the EBS CSI driver
+    template: gp2-csi.storageclass.yaml
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: StorageClass}
+      - isAPIVersion: {of: storage.k8s.io/v1}
+      - equal: {path: metadata.name, value: gp2-csi}
+      - equal: {path: provisioner, value: ebs.csi.aws.com}
+      - equal: {path: parameters.type, value: gp2}
+      - equal: {path: parameters.fsType, value: ext4}
+      - equal: {path: allowVolumeExpansion, value: true}
+      - equal: {path: reclaimPolicy, value: Delete}
+      - equal: {path: volumeBindingMode, value: WaitForFirstConsumer}
+
+  - it: renders an encrypted gp3 storage class on the EBS CSI driver
+    template: gp3-csi.storageclass.yaml
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: StorageClass}
+      - equal: {path: metadata.name, value: gp3-csi}
+      - equal: {path: provisioner, value: ebs.csi.aws.com}
+      - equal: {path: parameters.type, value: gp3}
+      - equal: {path: parameters.encrypted, value: "true"}
+      - equal: {path: allowVolumeExpansion, value: true}
+      - equal: {path: volumeBindingMode, value: WaitForFirstConsumer}
+
+  - it: uses the release namespace by default
+    template: gp3-csi.storageclass.yaml
+    asserts:
+      - equal: {path: metadata.namespace, value: nebuly-bootstrap}
+
+  - it: honours namespaceOverride
+    template: gp3-csi.storageclass.yaml
+    set:
+      namespaceOverride: custom
+    asserts:
+      - equal: {path: metadata.namespace, value: custom}

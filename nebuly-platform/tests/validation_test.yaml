@@ -1,0 +1,538 @@
+suite: values validation
+templates:
+  - validation.yaml
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+tests:
+  # ---------------------------------------------------------------- baseline
+  - it: passes with the minimal CI values
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: fails on the chart defaults and reports every required value
+    values: []
+    set:
+      frontend: {backendApiUrl: "", authApiUrl: "", rootUrl: ""}
+      auth: {postgresServer: "", postgresUser: "", postgresPassword: ""}
+      analyticDatabase: {server: "", user: "", password: ""}
+      openAi: {enabled: false}
+      aiModels: {registry: ""}
+    asserts:
+      - failedTemplate:
+          errorPattern: "frontend.backendApiUrl[\\s\\S]*frontend.authApiUrl[\\s\\S]*auth.postgresServer[\\s\\S]*auth.postgresUser[\\s\\S]*auth.postgresPassword[\\s\\S]*analyticDatabase.server[\\s\\S]*analyticDatabase.user[\\s\\S]*analyticDatabase.password[\\s\\S]*openAi.enabled / google.enabled[\\s\\S]*aiModels.registry"
+
+  # ---------------------------------------------------------------- frontend
+  - it: requires frontend.backendApiUrl
+    set: {frontend.backendApiUrl: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "`backendApiUrl` is required"}
+
+  - it: rejects a frontend.backendApiUrl that is not a URL
+    set: {frontend.backendApiUrl: "backend.example.com"}
+    asserts:
+      - failedTemplate: {errorPattern: "`backendApiUrl` should be a valid URL"}
+
+  - it: requires frontend.authApiUrl
+    set: {frontend.authApiUrl: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "`authApiUrl` is required"}
+
+  - it: rejects a frontend.authApiUrl that is not a URL
+    set: {frontend.authApiUrl: "ftp://auth.example.com"}
+    asserts:
+      - failedTemplate: {errorPattern: "`authApiUrl` should be a valid URL"}
+
+  - it: accepts an empty frontend.rootUrl
+    set: {frontend.rootUrl: ""}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects a frontend.rootUrl that is not a URL
+    set: {frontend.rootUrl: "platform.example.com"}
+    asserts:
+      - failedTemplate: {errorPattern: "`rootUrl` should be a valid URL"}
+
+  - it: accepts in-cluster URLs with a port and websocket schemes
+    set:
+      frontend.backendApiUrl: "http://backend:8080/api"
+      frontend.authApiUrl: "wss://auth.example.com:8443"
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- backend
+  - it: accepts static_schema multi-tenancy
+    set: {backend.settings.multiTenancyMode: static_schema}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown multi-tenancy mode
+    set: {backend.settings.multiTenancyMode: shared}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.multiTenancyMode"}
+
+  - it: accepts 0 scheduler replicas
+    set: {backend.scheduler.replicaCount: 0}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects more than one scheduler replica
+    set: {backend.scheduler.replicaCount: 2}
+    asserts:
+      - failedTemplate: {errorPattern: "`replicaCount` must be 0 or 1"}
+
+  # ---------------------------------------------------------------- auth database
+  - it: requires auth.postgresServer
+    set: {auth.postgresServer: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: auth.postgresServer"}
+
+  - it: requires auth.postgresUser without an existing secret
+    set: {auth.postgresUser: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: auth.postgresUser"}
+
+  - it: requires auth.postgresPassword without an existing secret
+    set: {auth.postgresPassword: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: auth.postgresPassword"}
+
+  - it: does not require auth credentials with an existing secret
+    set:
+      auth.postgresUser: ""
+      auth.postgresPassword: ""
+      auth.existingSecret.name: auth-db
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- login modes
+  - it: requires at least one login mode
+    set: {auth.loginModes: " , "}
+    asserts:
+      - failedTemplate: {errorPattern: "should contain at least one login mode"}
+
+  - it: rejects an unknown login mode
+    set: {auth.loginModes: "password,saml"}
+    asserts:
+      - failedTemplate: {errorPattern: "unknown login mode \"saml\""}
+
+  - it: rejects the microsoft login mode when Microsoft auth is disabled
+    set: {auth.loginModes: "password,microsoft"}
+    asserts:
+      - failedTemplate: {errorPattern: "cannot contain \"microsoft\""}
+
+  - it: requires redirectUri and tenantId when Microsoft auth is enabled
+    set:
+      auth.loginModes: "microsoft"
+      auth.microsoft.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "auth.microsoft.redirectUri[\\s\\S]*auth.microsoft.tenantId"}
+
+  - it: accepts a complete Microsoft configuration
+    set:
+      auth.loginModes: "password, microsoft"
+      auth.microsoft:
+        enabled: true
+        redirectUri: "https://backend.example.com/auth/oauth/microsoft/callback"
+        tenantId: "00000000-0000-0000-0000-000000000000"
+        clientId: client
+        clientSecret: secret
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects the google login mode when Google auth is disabled
+    set: {auth.loginModes: "google"}
+    asserts:
+      - failedTemplate: {errorPattern: "cannot contain \"google\""}
+
+  - it: requires roleMapping and redirectUri when Google auth is enabled
+    set:
+      auth.loginModes: "google"
+      auth.google.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "auth.google.roleMapping[\\s\\S]*auth.google.redirectUri"}
+
+  - it: accepts a complete Google configuration
+    set:
+      auth.loginModes: "google"
+      auth.google:
+        enabled: true
+        roleMapping: "admin:admins@example.com"
+        redirectUri: "https://backend.example.com/auth/oauth/google/callback"
+        clientId: client
+        clientSecret: secret
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects the okta login mode when Okta auth is disabled
+    set: {auth.loginModes: "okta"}
+    asserts:
+      - failedTemplate: {errorPattern: "cannot contain \"okta\""}
+
+  - it: accepts the okta login mode when Okta auth is enabled
+    set:
+      auth.loginModes: "okta"
+      auth.okta.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- ldap
+  - it: requires searchBase, roleMapping and groupObjectClass when LDAP is enabled
+    set: {auth.ldap.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "auth.ldap.searchBase[\\s\\S]*auth.ldap.roleMapping[\\s\\S]*auth.ldap.groupObjectClass"}
+
+  - it: ignores LDAP settings when LDAP is disabled
+    set: {auth.ldap.enabled: false, auth.ldap.searchBase: ""}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts a complete LDAP configuration
+    set:
+      auth.ldap:
+        enabled: true
+        host: ldap.example.com
+        searchBase: "dc=example,dc=com"
+        roleMapping: "admins:admin"
+        groupObjectClass: groupOfNames
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- analytic database
+  - it: requires analyticDatabase.server
+    set: {analyticDatabase.server: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: analyticDatabase.server"}
+
+  - it: requires analyticDatabase.name
+    set: {analyticDatabase.name: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: analyticDatabase.name"}
+
+  - it: requires analyticDatabase user and password without an existing secret
+    set: {analyticDatabase.user: "", analyticDatabase.password: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "analyticDatabase.user[\\s\\S]*analyticDatabase.password"}
+
+  - it: does not require analyticDatabase credentials with an existing secret
+    set:
+      analyticDatabase.user: ""
+      analyticDatabase.password: ""
+      analyticDatabase.existingSecret.name: analytics-db
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- external kafka
+  - it: accepts the external Kafka CI values
+    values:
+      - ../ci/external-kafka-values.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires kafka.bootstrapServers with external Kafka
+    values: [../ci/external-kafka-values.yaml]
+    set: {kafka.bootstrapServers: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: kafka.bootstrapServers"}
+
+  - it: rejects an unknown SASL mechanism
+    values: [../ci/external-kafka-values.yaml]
+    set: {kafka.saslMechanism: SCRAM-SHA-256}
+    asserts:
+      - failedTemplate: {errorPattern: "values: kafka.saslMechanism"}
+
+  - it: requires SASL credentials for PLAIN without an existing secret
+    values: [../ci/external-kafka-values.yaml]
+    set: {kafka.saslUsername: "", kafka.saslPassword: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "kafka.saslUsername[\\s\\S]*kafka.saslPassword"}
+
+  - it: does not require SASL credentials for PLAIN with an existing secret
+    values: [../ci/external-kafka-values.yaml]
+    set:
+      kafka.saslUsername: ""
+      kafka.saslPassword: ""
+      kafka.existingSecret.name: kafka-credentials
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts SCRAM-SHA-512 without PLAIN or GSSAPI settings
+    values: [../ci/external-kafka-values.yaml]
+    set: {kafka.saslMechanism: SCRAM-SHA-512}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the Kerberos settings for GSSAPI
+    values: [../ci/external-kafka-values.yaml]
+    set: {kafka.saslMechanism: GSSAPI}
+    asserts:
+      - failedTemplate:
+          errorPattern: "kafka.krb5Config[\\s\\S]*kafka.existingSecret.saslGssapiKerberosKeytabKey[\\s\\S]*kafka.saslGssapiServiceName[\\s\\S]*kafka.saslGssapiKerberosPrincipal"
+
+  - it: accepts a complete GSSAPI configuration
+    values: [../ci/external-kafka-values.yaml]
+    set:
+      kafka.saslMechanism: GSSAPI
+      kafka.krb5Config: "[libdefaults]\n  default_realm = EXAMPLE.COM"
+      kafka.saslGssapiServiceName: kafka
+      kafka.saslGssapiKerberosPrincipal: "nebuly@EXAMPLE.COM"
+      kafka.existingSecret.name: kafka-keytab
+      kafka.existingSecret.saslGssapiKerberosKeytabKey: keytab
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects the Strimzi operator with external Kafka
+    values: [../ci/external-kafka-values.yaml]
+    set: {strimzi.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "`strimzi.enabled` should be false when `kafka.external` is true"}
+
+  - it: skips external Kafka checks for the in-cluster Kafka
+    set: {kafka.external: false, kafka.bootstrapServers: "", strimzi.enabled: true}
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- bootstrap charts
+  - it: rejects more than one bootstrap chart
+    set:
+      bootstrap-aws.enabled: true
+      bootstrap-gcp.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "only one bootstrap chart can be enabled, but bootstrap-aws, bootstrap-gcp are enabled"}
+
+  # ---------------------------------------------------------------- model provider
+  - it: rejects both OpenAI and Google
+    set:
+      google:
+        enabled: true
+        project: example-project
+        tier1ModelDeployment: a
+        tier2ModelDeployment: b
+        tier3ModelDeployment: c
+    asserts:
+      - failedTemplate: {errorPattern: "exactly one of `openAi.enabled` or `google.enabled` must be true"}
+
+  - it: requires a model provider
+    set: {openAi.enabled: false}
+    asserts:
+      - failedTemplate: {errorPattern: "one of `openAi.enabled` or `google.enabled` must be true"}
+
+  - it: requires the OpenAI endpoint and deployments
+    set:
+      openAi:
+        enabled: true
+        endpoint: ""
+        tier1ModelDeployment: ""
+        tier2ModelDeployment: ""
+        tier3ModelDeployment: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "openAi.endpoint[\\s\\S]*openAi.tier1ModelDeployment[\\s\\S]*openAi.tier2ModelDeployment[\\s\\S]*openAi.tier3ModelDeployment"
+
+  - it: rejects an OpenAI endpoint that is not a URL
+    set: {openAi.endpoint: "example.openai.azure.com"}
+    asserts:
+      - failedTemplate: {errorPattern: "`endpoint` should be a valid URL"}
+
+  - it: accepts the Google CI values
+    values: [../ci/google-values.yaml]
+    set: {openAi.enabled: false}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires the Google project, location and deployments
+    values: [../ci/google-values.yaml]
+    set:
+      openAi.enabled: false
+      google:
+        project: ""
+        location: ""
+        tier1ModelDeployment: ""
+        tier2ModelDeployment: ""
+        tier3ModelDeployment: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "google.project[\\s\\S]*google.location[\\s\\S]*google.tier1ModelDeployment[\\s\\S]*google.tier2ModelDeployment[\\s\\S]*google.tier3ModelDeployment"
+
+  # ---------------------------------------------------------------- primary processing
+  - it: requires a storage class for the primary processing models cache
+    set: {primaryProcessing.modelsCache.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "values: primaryProcessing.modelsCache.storageClassName"}
+
+  - it: accepts the primary processing models cache with a storage class
+    set:
+      primaryProcessing.modelsCache.enabled: true
+      primaryProcessing.modelsCache.storageClassName: standard
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- ai models
+  - it: accepts every supported model registry
+    set: {aiModels.registry: aws_s3}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts the azure_ml model registry
+    set: {aiModels.registry: azure_ml}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts the gcp_bucket model registry
+    set: {aiModels.registry: gcp_bucket}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown model registry
+    set: {aiModels.registry: minio}
+    asserts:
+      - failedTemplate: {errorPattern: "`registry` should be one of the following values: aws_s3, azure_ml, azure_storage, gcp_bucket"}
+
+  - it: requires the models sync credentials when sync is enabled
+    set: {aiModels.sync.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "aiModels.sync.source.clientId[\\s\\S]*aiModels.sync.source.clientSecret"}
+
+  - it: accepts models sync credentials from an existing secret
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.existingSecret:
+        name: models-sync
+        clientIdKey: client-id
+        clientSecretKey: client-secret
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- interactions access control
+  - it: accepts the reason open details mode
+    set:
+      interactionsAccessControl.enabled: true
+      interactionsAccessControl.openDetailsMode: reason
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown open details mode
+    set:
+      interactionsAccessControl.enabled: true
+      interactionsAccessControl.openDetailsMode: always
+    asserts:
+      - failedTemplate: {errorPattern: "values: interactionsAccessControl.mode"}
+
+  - it: ignores the open details mode when access control is disabled
+    set:
+      interactionsAccessControl.enabled: false
+      interactionsAccessControl.openDetailsMode: always
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- generate db events
+  - it: requires tenant and dates when DB events generation is enabled
+    set: {ingestion.generateDbEvents.enabled: true}
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingestion.generateDbEvents.tenant[\\s\\S]*ingestion.generateDbEvents.startDate[\\s\\S]*ingestion.generateDbEvents.endDate"
+
+  # ---------------------------------------------------------------- slack bot
+  - it: requires the Slack bot public URL, encryption key and frontend root URL
+    set:
+      slackBot.enabled: true
+      frontend.rootUrl: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "slackBot.encryptionKey[\\s\\S]*slackBot.publicUrl[\\s\\S]*`frontend.rootUrl` is required when `slackBot.enabled` is true"
+
+  - it: does not require the Slack bot encryption key with an existing secret
+    set:
+      slackBot.enabled: true
+      slackBot.publicUrl: "https://slack.example.com"
+      slackBot.existingSecret.name: slack-bot
+    asserts:
+      - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- clickhouse
+  - it: rejects multiple ClickHouse replicas without Keeper
+    set:
+      clickhouse.enabled: true
+      clickhouse.replicas: 2
+      clickhouse.keeper.enabled: false
+    asserts:
+      - failedTemplate: {errorPattern: "`replicas` should be 1 when `clickhouse.keeper.enabled` is false"}
+
+  - it: accepts multiple ClickHouse replicas with Keeper
+    set:
+      clickhouse.enabled: true
+      clickhouse.replicas: 3
+      clickhouse.keeper.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: ignores ClickHouse settings when ClickHouse is disabled
+    set:
+      clickhouse.enabled: false
+      clickhouse.replicas: 2
+      clickhouse.keeper.enabled: false
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a remote storage when ClickHouse backups are enabled
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - failedTemplate: {errorPattern: "`remoteStorage` is required when backups is enabled"}
+
+  - it: rejects an unknown backup remote storage
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: minio
+    asserts:
+      - failedTemplate: {errorPattern: "`remoteStorage` should be one of the following values: aws_s3, azure_storage, gcp_bucket"}
+
+  - it: requires region and bucket for S3 backups
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: aws_s3
+    asserts:
+      - failedTemplate: {errorPattern: "clickhouse.backups.aws.region[\\s\\S]*clickhouse.backups.aws.bucketName"}
+
+  - it: accepts complete S3 backups
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: aws_s3
+      clickhouse.backups.aws.region: eu-west-1
+      clickhouse.backups.aws.bucketName: backups
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: requires a bucket for GCS backups
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: gcp_bucket
+    asserts:
+      - failedTemplate: {errorPattern: "values: clickhouse.backups.gcp.bucketName"}
+
+  - it: requires account, container and key for Azure backups
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: azure_storage
+    asserts:
+      - failedTemplate:
+          errorPattern: "clickhouse.backups.azure.storageAccountName[\\s\\S]*clickhouse.backups.azure.storageContainerName[\\s\\S]*clickhouse.backups.azure.storageAccountKey"
+
+  - it: accepts Azure backups with the account key in an existing secret
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: azure_storage
+      clickhouse.backups.azure.storageAccountName: account
+      clickhouse.backups.azure.storageContainerName: backups
+      clickhouse.backups.azure.existingSecret.name: azure-backups
+    asserts:
+      - notFailedTemplate: {}

@@ -1,0 +1,94 @@
+suite: NOTES.txt
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - NOTES.txt
+tests:
+  - it: warns about every disabled ingress by default
+    asserts:
+      - matchRegexRaw:
+          pattern: Auth ingress is not enabled
+      - matchRegexRaw:
+          pattern: Frontend ingress is not enabled
+      - matchRegexRaw:
+          pattern: Backend ingress is not enabled
+      - matchRegexRaw:
+          pattern: Event Ingestion ingress is not enabled
+
+  - it: has no warnings when all ingresses are enabled
+    set:
+      auth.ingress.enabled: true
+      frontend.ingress.enabled: true
+      backend.ingress.enabled: true
+      eventIngestion.ingress.enabled: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: WARNING
+
+  - it: only warns about the ingresses that are still disabled
+    set:
+      auth.ingress.enabled: true
+      frontend.ingress.enabled: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: Auth ingress is not enabled
+      - notMatchRegexRaw:
+          pattern: Frontend ingress is not enabled
+      - matchRegexRaw:
+          pattern: Backend ingress is not enabled
+      - matchRegexRaw:
+          pattern: Event Ingestion ingress is not enabled
+
+  - it: does not mention ClickHouse when it is disabled
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ClickHouse
+
+  - it: warns about default ClickHouse storage class and password
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: ClickHouse storageClassName is set to `default`
+      - matchRegexRaw:
+          pattern: ClickHouse Nebuly user password is set to the default value
+      - notMatchRegexRaw:
+          pattern: ClickHouse Keeper storageClassName
+      - notMatchRegexRaw:
+          pattern: ClickHouse Backups user password
+
+  - it: warns about the Keeper storage class when Keeper is enabled
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: ClickHouse Keeper storageClassName is set to `default`
+
+  - it: warns about the backups user password when backups are enabled
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.gcp.bucketName: backups
+    asserts:
+      - matchRegexRaw:
+          pattern: ClickHouse Backups user password is set to the default value
+
+  - it: has no ClickHouse warnings with custom storage classes and passwords
+    set:
+      clickhouse.enabled: true
+      clickhouse.storage.storageClassName: premium
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.storage.storageClassName: premium
+      clickhouse.auth.nebulyUser.password: custom
+      clickhouse.auth.backupsUser.password: custom
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.gcp.bucketName: backups
+    asserts:
+      - notMatchRegexRaw:
+          pattern: ClickHouse

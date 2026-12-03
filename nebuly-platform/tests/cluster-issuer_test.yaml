@@ -1,0 +1,59 @@
+suite: letsencrypt cluster issuer
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - letsencrypt.cluster-issuer.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a cluster-scoped ACME ClusterIssuer with defaults
+    set:
+      clusterIssuer.enabled: true
+    asserts:
+      - isKind:
+          of: ClusterIssuer
+      - isAPIVersion:
+          of: cert-manager.io/v1
+      - equal:
+          path: metadata.name
+          value: letsencrypt
+      - notExists:
+          path: metadata.namespace
+      - equal:
+          path: spec.acme.server
+          value: https://acme-v02.api.letsencrypt.org/directory
+      - equal:
+          path: spec.acme.email
+          value: support@nebuly.ai
+      - equal:
+          path: spec.acme.privateKeySecretRef.name
+          value: letsencrypt
+      - equal:
+          path: spec.acme.solvers[0].http01.ingress.class
+          value: nginx
+      - equal:
+          path: spec.acme.solvers[0].http01.ingress.podTemplate.spec.nodeSelector["kubernetes.io/os"]
+          value: linux
+
+  - it: uses the configured name, email and ingress class
+    set:
+      clusterIssuer.enabled: true
+      clusterIssuer.name: my-issuer
+      clusterIssuer.email: ops@example.com
+      clusterIssuer.ingressClass: traefik
+    asserts:
+      - equal:
+          path: metadata.name
+          value: my-issuer
+      - equal:
+          path: spec.acme.email
+          value: ops@example.com
+      - equal:
+          path: spec.acme.solvers[0].http01.ingress.class
+          value: traefik

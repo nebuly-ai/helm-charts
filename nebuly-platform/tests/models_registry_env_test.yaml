@@ -1,0 +1,231 @@
+suite: AI models registry environment (aiModels.env)
+# The aiModels.env helper is shared by the ingestion worker, processing jobs and
+# the models sync job. It is checked here through the ingestion-worker Deployment.
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ingestion-worker_deployment.yaml
+tests:
+  - it: sets the common model cache variables
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MODELS_CACHE_DIR
+            value: /var/cache/nebuly
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HF_HOME
+            value: /tmp/hf
+
+  - it: configures the azure_storage registry
+    set:
+      aiModels.registry: azure_storage
+      aiModels.azure.storageAccountName: modelsaccount
+      aiModels.azure.storageContainerName: models
+      aiModels.azure.tenantId: tenant-id
+      aiModels.azure.managedIdentityClientId: identity-id
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: azure_storage
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_ACCOUNT_NAME
+            value: modelsaccount
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_CONTAINER_NAME
+            value: models
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_TENANT_ID
+            value: tenant-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            value: identity-id
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_BUCKET_NAME
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GCP_BUCKET_NAME
+          any: true
+
+  - it: configures the azure_ml registry with the chart secret
+    set:
+      aiModels.registry: azure_ml
+      aiModels.azureml.tenantId: tenant-id
+      aiModels.azureml.subscriptionId: sub-id
+      aiModels.azureml.resourceGroup: rg
+      aiModels.azureml.workspace: ws
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: azure_ml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_SUBSCRIPTION_ID
+            value: sub-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZUREML_RESOURCE_GROUP
+            value: rg
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZUREML_WORKSPACE
+            value: ws
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-model-registry
+                key: azure-client-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-model-registry
+                key: azure-client-secret
+
+  - it: configures the azure_ml registry with an existing secret
+    set:
+      aiModels.registry: azure_ml
+      aiModels.azureml.existingSecret.name: azureml-credentials
+      aiModels.azureml.existingSecret.clientIdKey: id
+      aiModels.azureml.existingSecret.clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: azureml-credentials
+                key: id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: azureml-credentials
+                key: secret
+
+  - it: configures the aws_s3 registry with the chart secret
+    set:
+      aiModels.registry: aws_s3
+      aiModels.aws.bucketName: models-bucket
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: aws_s3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_BUCKET_NAME
+            value: models-bucket
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_ENDPOINT_URL
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-model-registry
+                key: aws-access-key-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-model-registry
+                key: aws-secret-access-key
+
+  - it: configures the aws_s3 registry with a custom endpoint and existing secret
+    set:
+      aiModels.registry: aws_s3
+      aiModels.aws.bucketName: models-bucket
+      aiModels.aws.endpointUrl: https://s3.example.com:9444
+      aiModels.aws.existingSecret.name: aws-credentials
+      aiModels.aws.existingSecret.accessKeyIdKey: ak
+      aiModels.aws.existingSecret.secretAccessKeyKey: sk
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_ENDPOINT_URL
+            value: https://s3.example.com:9444
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: aws-credentials
+                key: ak
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: aws-credentials
+                key: sk
+
+  - it: configures the gcp_bucket registry
+    set:
+      aiModels.registry: gcp_bucket
+      aiModels.gcp.bucketName: models-bucket
+      aiModels.gcp.projectName: example-project
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOCAL_MODEL_PROVIDER
+            value: gcp_bucket
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GCP_BUCKET_NAME
+            value: models-bucket
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GCP_PROJECT_NAME
+            value: example-project
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_ACCOUNT_NAME
+          any: true

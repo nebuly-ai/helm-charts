@@ -1,0 +1,133 @@
+suite: clickhouse keeper
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ch_keeper.yaml
+tests:
+  - it: is not rendered when keeper is disabled
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a ClickHouseKeeperInstallation when keeper is enabled
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ClickHouseKeeperInstallation
+      - isAPIVersion:
+          of: clickhouse-keeper.altinity.com/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-clickhouse
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: clickhouse
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+
+  - it: configures replicas and templates
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.replicas: 3
+    asserts:
+      - equal:
+          path: spec.configuration.clusters[0].layout.replicasCount
+          value: 3
+      - equal:
+          path: spec.configuration.clusters[0].templates
+          value:
+            podTemplate: clickhouse-keeper
+            volumeClaimTemplate: data
+
+  - it: configures the keeper container
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.image.repository: registry.example.com/keeper
+      clickhouse.keeper.image.tag: test-tag
+      clickhouse.keeper.image.pullPolicy: Always
+      clickhouse.keeper.resources:
+        limits:
+          memory: 1Gi
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].name
+          value: clickhouse-keeper
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].name
+          value: clickhouse-keeper
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          value: registry.example.com/keeper:test-tag
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].resources
+          value:
+            limits:
+              memory: 1Gi
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /var/lib/clickhouse-keeper
+
+  - it: uses the default keeper image repository
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          pattern: ^clickhouse/clickhouse-keeper:.+$
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: omits resources, affinity and tolerations when empty
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.resources: null
+    asserts:
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.containers[0].resources
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.affinity
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.tolerations
+
+  - it: configures keeper storage
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.storage.size: 8Gi
+      clickhouse.keeper.storage.storageClassName: fast-ssd
+    asserts:
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].name
+          value: data
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.storageClassName
+          value: fast-ssd
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 8Gi
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.accessModes
+          value: [ReadWriteOnce]

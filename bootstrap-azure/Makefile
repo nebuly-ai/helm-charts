@@ -31,6 +31,40 @@ $(HELM_DOCS): $(LOCALBIN)
 doc: helm-docs-bin ## Generate Helm charts documentation
 	$(HELM_DOCS) --chart-search-root . --document-dependency-values
 
+##@ Tests
+
+## Kubernetes version used to render and validate the manifests.
+KUBE_VERSION ?= 1.34.0
+## Values files used for linting and schema validation. Falls back to the default values.
+CI_VALUES ?= $(wildcard ci/*-values.yaml)
+## CustomResourceDefinitions shipped by vendored subcharts are skipped: kubeconform has no schema for them.
+KUBECONFORM_SCHEMAS ?= -skip CustomResourceDefinition -schema-location default \
+	-schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+
+.PHONY: lint
+lint: ## Lint the chart with each values file in ci/.
+	@if [ -z "$(CI_VALUES)" ]; then helm lint --strict . ; fi
+	@for f in $(CI_VALUES); do echo "==> helm lint -f $$f"; helm lint --strict . -f $$f || exit 1; done
+
+.PHONY: unit-test
+unit-test: ## Run the helm-unittest suites in tests/.
+	helm unittest --strict --color .
+
+.PHONY: validate
+validate: ## Render the chart with each values file in ci/ and validate the manifests with kubeconform.
+	@if [ -z "$(CI_VALUES)" ]; then \
+		helm template ci . --namespace ci --kube-version $(KUBE_VERSION) \
+		| kubeconform -strict -summary -kubernetes-version $(KUBE_VERSION) $(KUBECONFORM_SCHEMAS) || exit 1; \
+	fi
+	@for f in $(CI_VALUES); do \
+		echo "==> kubeconform -f $$f"; \
+		helm template ci . --namespace ci --kube-version $(KUBE_VERSION) -f $$f \
+		| kubeconform -strict -summary -kubernetes-version $(KUBE_VERSION) $(KUBECONFORM_SCHEMAS) || exit 1; \
+	done
+
+.PHONY: test
+test: lint unit-test validate ## Run all chart checks.
+
 .PHONY: helm-push
 helm-push: ## Push the Helm chart to the Helm repository.
 	helm package . --destination /tmp/nebuly

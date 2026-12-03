@@ -1,0 +1,220 @@
+suite: clickhouse backup jobs
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ch-backup_configmap.yaml
+  - ch-backup_cronjob.yaml
+  - ch-backup_restore_cronjob.yaml
+tests:
+  - it: renders nothing when clickhouse is disabled
+    set:
+      clickhouse.backups.enabled: true
+      clickhouse.backups.restore.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing when backups and restore are disabled
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the scripts configmap when backups are enabled
+    template: ch-backup_configmap.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: nebuly-clickhouse-backups
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: clickhouse
+      - isNotNullOrEmpty:
+          path: data["create-backup.sh"]
+      - isNotNullOrEmpty:
+          path: data["restore-backup.sh"]
+
+  - it: renders the backup cronjob
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.schedule: "0 1 * * *"
+      clickhouse.backups.fullBackupWeekday: 3
+      clickhouse.auth.backupsUser.username: bkp
+      clickhouse.auth.backupsUser.password: bkp-pw
+    asserts:
+      - isKind:
+          of: CronJob
+      - isAPIVersion:
+          of: batch/v1
+      - equal:
+          path: metadata.name
+          value: nebuly-clickhouse-backup
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.schedule
+          value: "0 1 * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 1
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.volumes[0].configMap.name
+          value: nebuly-clickhouse-backups
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [bash, /bin/create-backup.sh]
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: clickhouse-backup-cron
+            mountPath: /bin/create-backup.sh
+            subPath: create-backup.sh
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_SERVICES
+            value: chi-nebuly-clickhouse-default-0-0
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: FULL_BACKUP_WEEKDAY
+            value: "3"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_USER
+            value: bkp
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_PASSWORD
+            value: bkp-pw
+
+  - it: backup cronjob uses the clickhouse image with the backup pull policy
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: test-tag
+      clickhouse.backups.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/clickhouse:test-tag
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the default backup schedule
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - equal:
+          path: spec.schedule
+          value: "0 */4 * * *"
+
+  - it: does not render the restore cronjob unless restore is enabled
+    template: ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a suspended restore cronjob
+    template: ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.restore.enabled: true
+      clickhouse.backups.restore.backupName: backup-2026-01-01
+    asserts:
+      - isKind:
+          of: CronJob
+      - equal:
+          path: metadata.name
+          value: nebuly-clickhouse-backup-restore
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.suspend
+          value: true
+      - equal:
+          path: spec.schedule
+          value: "0 0 30 2 *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: [bash, /bin/restore-backup.sh]
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: clickhouse-backup-cron
+            mountPath: /bin/restore-backup.sh
+            subPath: restore-backup.sh
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_NAME
+            value: backup-2026-01-01
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_DATA_RESTORE_SERVICES
+            value: chi-nebuly-clickhouse-default-0-0
+
+  - it: restores the schema on a single replica
+    template: ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.restore.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_SCHEMA_RESTORE_SERVICES
+            value: chi-nebuly-clickhouse-default-0-0
+
+  - it: restores the schema on every replica
+    template: ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.replicas: 3
+      clickhouse.backups.enabled: true
+      clickhouse.backups.restore.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_SCHEMA_RESTORE_SERVICES
+            value: chi-nebuly-clickhouse-default-0-0,chi-nebuly-clickhouse-default-0-1,chi-nebuly-clickhouse-default-0-2

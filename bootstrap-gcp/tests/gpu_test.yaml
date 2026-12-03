@@ -1,0 +1,42 @@
+suite: GPU drivers and quotas
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: installs the COS NVIDIA driver installer in kube-system
+    template: nvidia-coreos-drivers.yaml
+    asserts:
+      - hasDocuments: {count: 1}
+      - isKind: {of: DaemonSet}
+      - equal: {path: metadata.name, value: nvidia-driver-installer}
+      - equal: {path: metadata.namespace, value: kube-system}
+      - equal: {path: spec.template.spec.priorityClassName, value: system-node-critical}
+      - equal: {path: "spec.template.spec.initContainers[0].image", value: "cos-nvidia-installer:fixed"}
+      - equal: {path: "spec.template.spec.initContainers[0].imagePullPolicy", value: Never}
+
+  - it: skips nodes where GKE already manages the GPU driver
+    template: nvidia-coreos-drivers.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions"
+          content: {key: cloud.google.com/gke-accelerator, operator: Exists}
+      - contains:
+          path: "spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions"
+          content: {key: cloud.google.com/gke-gpu-driver-version, operator: DoesNotExist}
+
+  - it: allows system-critical pods through a resource quota
+    template: resourcequota.yaml
+    asserts:
+      - isKind: {of: ResourceQuota}
+      - equal: {path: metadata.name, value: system-critical-quota}
+      - equal:
+          path: "spec.scopeSelector.matchExpressions[0].values"
+          value: [system-node-critical, system-cluster-critical]
+
+  - it: configures the GPU operator for GKE host paths with CDI and without a driver
+    template: charts/gpu-operator/templates/clusterpolicy.yaml
+    asserts:
+      - equal: {path: spec.hostPaths.driverInstallDir, value: /home/kubernetes/bin/nvidia}
+      - equal: {path: spec.toolkit.installDir, value: /home/kubernetes/bin/nvidia}
+      - equal: {path: spec.cdi.enabled, value: true}
+      - equal: {path: spec.driver.enabled, value: false}

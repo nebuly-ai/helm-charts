@@ -1,0 +1,751 @@
+suite: backend deployment
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_deployment.yaml
+tests:
+  - it: renders a Deployment with the default name, namespace and labels
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-backend
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-backend
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "3"
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: nebuly-backend
+
+  - it: honours fullnameOverride and namespaceOverride
+    set:
+      backend.fullnameOverride: custom-backend
+      namespaceOverride: other-ns
+    asserts:
+      - equal:
+          path: metadata.name
+          value: custom-backend
+      - equal:
+          path: metadata.namespace
+          value: other-ns
+
+  - it: adds global annotations
+    set:
+      annotations:
+        team: platform
+    asserts:
+      - equal:
+          path: metadata.annotations.team
+          value: platform
+
+  - it: uses the backend image for the app and the migrations init container
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v9.9.9
+      backend.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v9.9.9
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: migrations
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/backend:v9.9.9
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: ["python", "-m", "app.backend_pre_start"]
+
+  - it: defaults the image to the nebuly backend repository
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-backend:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: falls back to the chart appVersion when the image tag is empty
+    set:
+      backend.image.tag: ""
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-backend:\d+\.\d+\.\d+$
+
+  - it: sets replicas, resources and probes
+    set:
+      backend.replicaCount: 3
+      backend.resources:
+        requests:
+          cpu: 500m
+        limits:
+          memory: 2Gi
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 500m
+            limits:
+              memory: 2Gi
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.limits.memory
+          value: 2Gi
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+
+  - it: applies pod and container security contexts
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: ["ALL"]
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsNonRoot
+          value: true
+
+  - it: omits optional pod settings by default
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.initContainers[0].volumeMounts
+
+  - it: sets pod annotations, labels, scheduling and image pull secrets
+    set:
+      backend.podAnnotations:
+        prometheus.io/scrape: "true"
+      backend.podLabels:
+        tier: api
+      imagePullSecrets:
+        - name: regcred
+      backend.nodeSelector:
+        pool: system
+      backend.tolerations:
+        - key: dedicated
+          operator: Equal
+          value: backend
+          effect: NoSchedule
+      backend.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: ["system"]
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["prometheus.io/scrape"]
+          value: "true"
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: api
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-backend
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: system
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - equal:
+          path: spec.template.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key
+          value: pool
+
+  - it: mounts extra volumes on the app and the init container
+    set:
+      backend.volumes:
+        - name: extra
+          emptyDir: {}
+      backend.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: extra
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: extra
+              mountPath: /extra
+      - equal:
+          path: spec.template.spec.initContainers[0].volumeMounts
+          value:
+            - name: extra
+              mountPath: /extra
+
+  # Service account wiring (see backend.serviceAccountName helper).
+  - it: uses the dedicated backend service account when processing-jobs RBAC is enabled
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-backend
+
+  - it: uses the platform service account when processing-jobs RBAC is disabled
+    set:
+      backend.processingJobsRbac.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: uses the platform service account when the chart creates it
+    set:
+      serviceAccount.create: true
+      serviceAccount.name: nebuly-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-sa
+
+  - it: uses a custom platform service account name
+    set:
+      serviceAccount.name: existing-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: existing-sa
+
+  # Environment (backend.commonEnv helper).
+  - it: sets the OTEL service name and the core environment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-backend
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANCY_MODE
+            value: dynamic_schema
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_SERVER
+            value: postgres.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_DB
+            value: analytics
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_SCHEMA_NAME
+            value: public
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT
+            value: nebuly
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_JWKS_URL
+            value: http://nebuly-auth-service:80/auth/well-known/jwk.json
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_URL
+            value: http://nebuly-auth-service.nebuly.svc.cluster.local:80
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+            value: http://nebuly-collector:4317
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: APP_URL
+            value: https://platform.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: nebuly-redis
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REMOTE_ACCESS_AGENT_URL
+            value: http://nebuly-remote-access.nebuly.svc.cluster.local:80
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "PLATFORM_VERSION")].value
+          pattern: ^v\d+\.\d+\.\d+$
+
+  - it: shares the common environment with the migrations init container
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: ANALYTICS_SERVER
+            value: postgres.example.com
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-backend
+
+  - it: reads database and OpenAI credentials from the chart secret by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-backend
+                key: analytic-database-user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-backend
+                key: analytic-database-password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-backend
+                key: openai-api-key
+
+  - it: reads database and OpenAI credentials from existing secrets
+    set:
+      analyticDatabase.existingSecret:
+        name: "{{ .Release.Name }}-analytics-db"
+        userKey: db-user
+        passwordKey: db-password
+      openAi.existingSecret:
+        name: openai-creds
+        apiKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-analytics-db
+                key: db-user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-analytics-db
+                key: db-password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: openai-creds
+                key: key
+
+  - it: reads telemetry credentials from the existing telemetry secret by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIXPANEL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIXPANEL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-api-key
+
+  - it: reads telemetry credentials from a custom existing secret
+    set:
+      telemetry.existingSecret:
+        name: my-telemetry
+        tenantKey: tenant
+        apiKeyKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIXPANEL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry
+                key: tenant
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_OVERRIDE_TENANT
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry
+                key: tenant
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIXPANEL_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: my-telemetry
+                key: key
+
+  - it: reads telemetry credentials from the chart telemetry secret when tenant and apiKey are set
+    set:
+      telemetry.tenant: acme
+      telemetry.apiKey: secret
+      telemetry.existingSecret.name: ignored
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MIXPANEL_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-tenant
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT
+            value: acme
+
+  - it: configures OpenAI as the model provider
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: openai
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER1_MODEL_DEPLOYMENT
+            value: gpt-tier1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER3_MODEL_DEPLOYMENT
+            value: gpt-tier3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_BASE_URL
+            value: https://example.openai.azure.com
+
+  - it: configures Google as the model provider
+    values:
+      - ../ci/google-values.yaml
+    set:
+      openAi.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_MODEL_PROVIDER
+            value: google
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TIER2_MODEL_DEPLOYMENT
+            value: gemini-tier2
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLOUD_PROJECT
+            value: example-project
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_CLOUD_LOCATION
+            value: europe-west1
+
+  - it: sets the alembic table only when provided
+    set:
+      backend.settings.alembicTable: custom_alembic
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_ALEMBIC_VERSION_TABLE
+            value: custom_alembic
+
+  - it: omits the alembic table, root path and Slack bot URL by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_ALEMBIC_VERSION_TABLE
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROOT_PATH
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_BOT_URL
+          any: true
+
+  - it: sets the root path when provided
+    set:
+      backend.rootPath: /backend-service
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ROOT_PATH
+            value: /backend-service
+
+  - it: merges backend CORS origins with the frontend origins
+    set:
+      backend.corsAllowOrigins: ["https://extra.example.com"]
+      frontend.ingress.hosts:
+        - host: app.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CORS_ALLOW_ORIGINS
+            value: '["https://extra.example.com","https://platform.example.com","https://v2.app.example.com"]'
+
+  - it: uses the explicit legacy frontend URL in CORS origins
+    set:
+      frontend.v2.rootUrl: https://legacy.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CORS_ALLOW_ORIGINS
+            value: '["https://platform.example.com","https://legacy.example.com"]'
+
+  - it: only uses the root URL in CORS origins when the legacy frontend is disabled
+    set:
+      frontend.v2.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CORS_ALLOW_ORIGINS
+            value: '["https://platform.example.com"]'
+
+  - it: does not configure ClickHouse by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_ENABLED
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INTERACTION_REPARTITION_ENABLED
+            value: "true"
+
+  - it: configures ClickHouse when enabled and active
+    set:
+      clickhouse.enabled: true
+      clickhouse.replicas: 2
+      clickhouse.keeper.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_SERVER
+            value: clickhouse-nebuly-clickhouse
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_MIGRATION_SERVERS
+            value: '["chi-nebuly-clickhouse-default-0-0","chi-nebuly-clickhouse-default-0-1"]'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_DB
+            value: analytics
+
+  - it: does not configure ClickHouse when it is enabled but not active
+    set:
+      clickhouse.enabled: true
+      clickhouse.active: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_ENABLED
+          any: true
+
+  - it: configures Loki when enabled and omits it when disabled
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOKI_SERVER
+            value: http://nebuly-loki-gateway
+
+  - it: omits Loki when disabled
+    set:
+      loki.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOKI_ENABLED
+          any: true
+
+  - it: sets the Slack bot URL when the Slack bot is enabled
+    set:
+      slackBot.enabled: true
+      slackBot.publicUrl: https://slack.example.com
+      slackBot.encryptionKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_BOT_URL
+            value: https://slack.example.com
+
+  - it: propagates feature flags and sentry settings
+    set:
+      frontend.enableLLMIssueHiding: true
+      backend.settings.enableUserAnonymization: true
+      backend.settings.userAnonymizationKey: 0123456789abcdef0123456789abcdef
+      backend.settings.scriptProjectIds: ["p1", "p2"]
+      backend.settings.multiTenancyMode: static_schema
+      backend.sentry.enabled: true
+      backend.sentry.dsn: https://sentry.example.com/1
+      interactionsAccessControl.enabled: true
+      interactionsAccessControl.redactedRoles: ["viewer"]
+      collector.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENABLE_LLM_ISSUE_HIDING
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENABLE_USER_ANONYMIZATION
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: USER_ANONYMIZATION_KEY
+            value: 0123456789abcdef0123456789abcdef
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SCRIPT_PROJECT_IDS
+            value: '["p1","p2"]'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MULTI_TENANCY_MODE
+            value: static_schema
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_DSN
+            value: https://sentry.example.com/1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INTERACTIONS_DETAILS_ACCESS_CONTROL_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: INTERACTIONS_DETAILS_ACCESS_CONTROL_ROLES
+            value: '["viewer"]'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_ENABLED
+            value: "false"

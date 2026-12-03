@@ -1,0 +1,697 @@
+suite: auth-service deployment
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - auth-service_deployment.yaml
+tests:
+  - it: renders the auth-service Deployment
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-auth-service
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: nebuly-auth-service
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-auth-service
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: honours fullnameOverride, namespaceOverride and the platform service account
+    set:
+      auth.fullnameOverride: auth
+      namespaceOverride: other
+      serviceAccount.name: platform-sa
+    asserts:
+      - equal:
+          path: metadata.name
+          value: auth
+      - equal:
+          path: metadata.namespace
+          value: other
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: platform-sa
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: auth
+                key: postgres-user
+
+  - it: uses the tenant registry image
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-tenant-registry:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: honours image overrides
+    set:
+      auth.image.repository: registry.example.com/auth
+      auth.image.tag: v0.0.1
+      auth.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/auth:v0.0.1
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: sets replicas, resources, probes and ports
+    set:
+      auth.replicaCount: 2
+      auth.resources.limits.memory: 512Mi
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 50m
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+
+  - it: applies security contexts
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: ["ALL"]
+
+  - it: omits optional pod settings by default
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.affinity
+      - notExists:
+          path: spec.template.spec.tolerations
+
+  - it: sets pod annotations, labels, scheduling and pull secrets
+    set:
+      auth.podAnnotations:
+        a: b
+      auth.podLabels:
+        tier: auth
+      imagePullSecrets:
+        - name: regcred
+      auth.nodeSelector:
+        pool: system
+      auth.tolerations:
+        - key: dedicated
+          operator: Exists
+      auth.affinity:
+        podAntiAffinity: {}
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations.a
+          value: b
+      - equal:
+          path: spec.template.metadata.labels.tier
+          value: auth
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: system
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.podAntiAffinity
+
+  - it: mounts the JWT signing key from the chart secret by default
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0]
+          value:
+            name: auth-service-secret
+            secret:
+              secretName: nebuly-auth-service
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0]
+          value:
+            name: auth-service-secret
+            readOnly: true
+            mountPath: /app/resources/private-key.pem
+            subPath: jwt-key
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: JWT_SIGNING_KEY_PATH
+            value: /app/resources/private-key.pem
+
+  - it: reads credentials and the JWT key from an existing secret
+    set:
+      auth.existingSecret:
+        name: "{{ .Release.Name }}-auth"
+        postgresUserKey: user
+        postgresPasswordKey: pass
+        jwtSigningKey: jwt
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].secret.secretName
+          value: nebuly-auth
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[0].subPath
+          value: jwt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth
+                key: user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth
+                key: pass
+
+  - it: appends extra volumes and volume mounts
+    set:
+      auth.volumes:
+        - name: extra
+          emptyDir: {}
+      auth.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: extra
+      - lengthEqual:
+          path: spec.template.spec.containers[0].volumeMounts
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].mountPath
+          value: /extra
+
+  - it: configures the database and default environment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_SERVER
+            value: postgres.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DB
+            value: auth-service
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_SCHEMA_NAME
+            value: public
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: postgres-user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: postgres-password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECRETS_STORE_KIND
+            value: database
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: nebuly-auth-service
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_ENABLED
+            value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REFRESH_TOKEN_EXPIRATION_DAYS
+            value: "7"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PROJECT_NAME
+            value: auth-service
+
+  - it: reads Azure Key Vault credentials from the chart secret by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: azure-client-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: azure-client-secret
+
+  - it: configures the Azure Key Vault secrets store with an existing secret
+    set:
+      secretsStore.kind: azure_keyvault
+      secretsStore.azure.keyVaultUrl: https://vault.example.com
+      secretsStore.azure.tenantId: tenant-id
+      secretsStore.azure.existingSecret:
+        name: kv-creds
+        clientIdKey: id
+        clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECRETS_STORE_KIND
+            value: azure_keyvault
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_KEYVAULT_URL
+            value: https://vault.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_TENANT_ID
+            value: tenant-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: kv-creds
+                key: id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: kv-creds
+                key: secret
+
+  - it: does not configure CORS or any SSO provider by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CORS_ALLOW_ORIGINS
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_PROVIDER
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_ENABLED
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_SERVER_ENABLED
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_OVERRIDE_TENANT
+          any: true
+
+  - it: merges auth CORS origins with the frontend origins
+    set:
+      auth.corsAllowOrigins: ["https://extra.example.com"]
+      frontend.v2.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CORS_ALLOW_ORIGINS
+            value: '["https://extra.example.com","https://platform.example.com"]'
+
+  - it: configures Microsoft SSO from the chart secret
+    set:
+      auth.microsoft.enabled: true
+      auth.microsoft.tenantId: ms-tenant
+      auth.microsoft.redirectUri: https://backend.example.com/auth/oauth/microsoft/callback
+      auth.microsoft.roleMapping: "admin:group"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_PROVIDER
+            value: microsoft
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_TENANT_ID
+            value: ms-tenant
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_REDIRECT_URI
+            value: https://backend.example.com/auth/oauth/microsoft/callback
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_ERROR_REDIRECT_URL
+            value: https://platform.example.com/auth-error
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_ROLE_MAP
+            value: '"admin:group"'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: microsoft-oauth-client-id
+
+  - it: configures Microsoft SSO from an existing secret
+    set:
+      auth.microsoft.enabled: true
+      auth.microsoft.existingSecret:
+        name: ms-creds
+        clientIdKey: id
+        clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: ms-creds
+                key: id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_OAUTH_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: ms-creds
+                key: secret
+
+  - it: configures Google SSO
+    set:
+      auth.google.enabled: true
+      auth.google.redirectUri: https://backend.example.com/auth/oauth/google/callback
+      auth.google.roleMapping: "admin:admins@example.com"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_PROVIDER
+            value: google
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_OAUTH_REDIRECT_URI
+            value: https://backend.example.com/auth/oauth/google/callback
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_OAUTH_SUCCESSFUL_LOGIN_REDIRECT_URL
+            value: https://platform.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_OAUTH_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: google-oauth-client-secret
+
+  - it: configures Google SSO from an existing secret
+    set:
+      auth.google.enabled: true
+      auth.google.existingSecret:
+        name: google-creds
+        clientIdKey: id
+        clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GOOGLE_OAUTH_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: google-creds
+                key: id
+
+  - it: configures Okta SSO
+    set:
+      auth.okta.enabled: true
+      auth.okta.issuer: https://example.okta.com
+      auth.okta.redirectUri: https://backend.example.com/auth/oauth/okta/callback
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_PROVIDER
+            value: okta
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OKTA_OAUTH_ISSUER
+            value: https://example.okta.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OKTA_OAUTH_REDIRECT_URI
+            value: https://backend.example.com/auth/oauth/okta/callback
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OKTA_OAUTH_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: okta-oauth-client-id
+
+  - it: configures Okta SSO from an existing secret
+    set:
+      auth.okta.enabled: true
+      auth.okta.existingSecret:
+        name: okta-creds
+        clientIdKey: id
+        clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OKTA_OAUTH_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: okta-creds
+                key: secret
+
+  - it: configures LDAP
+    set:
+      auth.ldap.enabled: true
+      auth.ldap.host: ldap.example.com
+      auth.ldap.searchBase: dc=example,dc=com
+      auth.ldap.groupObjectClass: groupOfNames
+      auth.ldap.roleMapping: "admins:admin"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_HOST
+            value: ldap.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_PORT
+            value: "389"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_SEARCH_BASE
+            value: dc=example,dc=com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_ADMIN_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: ldap-admin-username
+
+  - it: configures LDAP from an existing secret
+    set:
+      auth.ldap.enabled: true
+      auth.ldap.existingSecret:
+        name: ldap-creds
+        adminUsernameKey: user
+        adminPasswordKey: pass
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LDAP_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: ldap-creds
+                key: pass
+
+  - it: sets the telemetry tenant override when notifications are enabled
+    set:
+      telemetry.notifications.enabled: true
+      telemetry.tenant: acme
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SLACK_NOTIFICATIONS_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TELEMETRY_OVERRIDE_TENANT
+            value: acme
+
+  - it: reads the Nebuly API key from the telemetry existing secret by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NEBULY_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-telemetry
+                key: telemetry-api-key
+
+  - it: reads the Nebuly API key from a custom telemetry secret
+    set:
+      telemetry.existingSecret.name: custom-telemetry
+      telemetry.existingSecret.apiKeyKey: key
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NEBULY_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: custom-telemetry
+                key: key
+
+  - it: configures the OAuth server for the MCP server
+    set:
+      mcpServer.enabled: true
+      mcpServer.apiEndpoint: https://mcp.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_SERVER_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_AUTHORIZATION_API_URL
+            value: https://auth.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OAUTH_LOGIN_REDIRECT_URL
+            value: https://platform.example.com/login
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_RESOURCE_URL
+            value: https://mcp.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_SERVER_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-mcp-server-oauth-client
+                key: client-secret
+
+  - it: reads the MCP OAuth client secret from an existing secret
+    set:
+      mcpServer.enabled: true
+      mcpServer.oauthClient.existingSecret.name: mcp-client
+      mcpServer.oauthClient.existingSecret.key: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_SERVER_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: mcp-client
+                key: secret

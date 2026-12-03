@@ -25,3 +25,5 @@
 bin/
 # Test values
 ci/
+# Unit tests
+tests/

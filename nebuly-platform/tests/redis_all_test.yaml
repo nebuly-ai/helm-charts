@@ -1,0 +1,166 @@
+suite: redis
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - redis_deployment.yaml
+  - redis_secret.yaml
+  - redis_service.yaml
+tests:
+  - it: renders nothing when redis is disabled
+    set:
+      redis.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders deployment, secret and service by default
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: nebuly-redis
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-redis
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+
+  - it: honours namespaceOverride
+    set:
+      namespaceOverride: custom-ns
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: custom-ns
+
+  - it: renders a single-replica deployment
+    template: redis_deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - isAPIVersion:
+          of: apps/v1
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: nebuly-redis
+      - isSubset:
+          path: spec.template.metadata.labels
+          content:
+            app.kubernetes.io/component: nebuly-redis
+            app.kubernetes.io/instance: nebuly
+
+  - it: uses the default image repository
+    template: redis_deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^redis:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: configures the redis container
+    template: redis_deployment.yaml
+    set:
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: test-tag
+      redis.image.pullPolicy: Always
+      redis.service.port: 6380
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: redis
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/redis:test-tag
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - containerPort: 6380
+              name: redis
+              protocol: TCP
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: --requirepass "\$REDIS_PASSWORD"
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: --appendonly no
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-redis
+                key: redis-password
+
+  - it: applies resources
+    template: redis_deployment.yaml
+    set:
+      redis.resources:
+        requests:
+          cpu: 1
+          memory: 1Gi
+        limits:
+          cpu: 2
+          memory: 2Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 1
+              memory: 1Gi
+            limits:
+              cpu: 2
+              memory: 2Gi
+
+  - it: stores the password in the secret
+    template: redis_secret.yaml
+    set:
+      redis.auth.password: s3cret
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: stringData["redis-password"]
+          value: s3cret
+
+  - it: exposes redis through a service
+    template: redis_service.yaml
+    set:
+      redis.service.port: 6380
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.ports
+          value:
+            - port: 6380
+              targetPort: 6380
+              protocol: TCP
+              name: redis
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: nebuly-redis
+      - equal:
+          path: spec.selector["app.kubernetes.io/instance"]
+          value: nebuly

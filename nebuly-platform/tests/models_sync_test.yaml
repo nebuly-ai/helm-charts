@@ -1,0 +1,394 @@
+suite: models sync job and secrets
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - models-sync_job.yaml
+  - models-sync_secret.yaml
+  - model-registry_secret.yaml
+tests:
+  - it: does not render the sync Job or its Secret by default
+    template: models-sync_job.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the sync Secret by default
+    template: models-sync_secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the sync Job as a post-install/post-upgrade hook
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.name
+          value: nebuly-models-sync
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-upgrade, post-install
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-3"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr\.io/nebuly-ai/nebuly-models-sync:.+$
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: syncs every configured model to the target registry
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.modelInferenceInteractions.version: "99"
+      aiModels.modelEmbedding.name: custom-embedding
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command[0]
+          value: models-sync
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: interaction-analyzer-7b-v2:99
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: custom-embedding:2
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: decision-classifier:1
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: tier-assignor:1
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: segmentation:1
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: enrich-segmentation:2
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: --target-registry
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: azure_storage
+
+  - it: reads source credentials from the chart secret
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOURCE_AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-models-sync
+                key: source-azure-client-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOURCE_AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-models-sync
+                key: source-azure-client-secret
+
+  - it: reads source credentials from an existing secret
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.existingSecret.name: sync-credentials
+      aiModels.sync.source.existingSecret.clientIdKey: id
+      aiModels.sync.source.existingSecret.clientSecretKey: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOURCE_AZURE_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: sync-credentials
+                key: id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOURCE_AZURE_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: sync-credentials
+                key: secret
+
+  - it: configures an azure_storage target
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.azure.storageAccountName: modelsaccount
+      aiModels.azure.storageContainerName: models
+      aiModels.azure.tenantId: tenant-id
+      aiModels.azure.managedIdentityClientId: identity-id
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_ACCOUNT_NAME
+            value: modelsaccount
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_CONTAINER_NAME
+            value: models
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_TENANT_ID
+            value: tenant-id
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_CLIENT_ID
+            value: identity-id
+
+  - it: configures an aws_s3 target
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.registry: aws_s3
+      aiModels.aws.bucketName: models-bucket
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: aws_s3
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_BUCKET_NAME
+            value: models-bucket
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_ACCESS_KEY_ID
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-model-registry
+                key: aws-access-key-id
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_ACCOUNT_NAME
+          any: true
+
+  - it: configures a gcp_bucket target
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.registry: gcp_bucket
+      aiModels.gcp.bucketName: models-bucket
+      aiModels.gcp.projectName: example-project
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GCP_BUCKET_NAME
+            value: models-bucket
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GCP_PROJECT_NAME
+            value: example-project
+
+  - it: adds no target registry variables for azure_ml
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.registry: azure_ml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: azure_ml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AZURE_STORAGE_ACCOUNT_NAME
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AWS_S3_BUCKET_NAME
+          any: true
+
+  - it: applies pod settings, resources, extra env and volumes
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      imagePullSecrets:
+        - name: regcred
+      aiModels.sync.image.pullPolicy: Always
+      aiModels.sync.podAnnotations:
+        example.com/annotation: "yes"
+      aiModels.sync.podLabels:
+        team: ml
+      aiModels.sync.podSecurityContext:
+        runAsUser: 1000
+      aiModels.sync.securityContext:
+        readOnlyRootFilesystem: true
+      aiModels.sync.resources:
+        limits:
+          memory: 32Gi
+      aiModels.sync.env:
+        - name: MY_ENV_VAR
+          value: my-value
+      aiModels.sync.volumes:
+        - name: extra
+          emptyDir: {}
+      aiModels.sync.volumeMounts:
+        - name: extra
+          mountPath: /extra
+      aiModels.sync.nodeSelector:
+        pool: ml
+      aiModels.sync.tolerations:
+        - key: dedicated
+          operator: Exists
+      aiModels.sync.affinity:
+        podAntiAffinity: {}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: regcred
+      - equal:
+          path: spec.template.metadata.annotations["example.com/annotation"]
+          value: "yes"
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: ml
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 32Gi
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MY_ENV_VAR
+            value: my-value
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: extra
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: extra
+              mountPath: /extra
+      - equal:
+          path: spec.template.spec.nodeSelector.pool
+          value: ml
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity
+
+  - it: omits optional pod fields by default
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.nodeSelector
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.spec.affinity
+
+  - it: stores the source credentials in the sync Secret
+    template: models-sync_secret.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: nebuly-models-sync
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: stringData
+          value:
+            source-azure-client-id: source-id
+            source-azure-client-secret: source-secret
+
+  - it: always renders the model registry Secret with the AzureML credentials
+    template: model-registry_secret.yaml
+    set:
+      aiModels.azureml.clientId: azureml-id
+      aiModels.azureml.clientSecret: azureml-secret
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: nebuly-model-registry
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: stringData
+          value:
+            azure-client-id: azureml-id
+            azure-client-secret: azureml-secret
+            aws-access-key-id: ""
+            aws-secret-access-key: ""

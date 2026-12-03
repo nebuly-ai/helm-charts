@@ -1,0 +1,272 @@
+suite: mcp-server deployment
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - mcp-server_deployment.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders a Deployment when enabled
+    set:
+      mcpServer.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: nebuly-mcp-server
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: nebuly-mcp-server
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-mcp-server
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+  - it: honours fullnameOverride and namespaceOverride
+    set:
+      mcpServer.enabled: true
+      mcpServer.fullnameOverride: mcp
+      namespaceOverride: other
+    asserts:
+      - equal:
+          path: metadata.name
+          value: mcp
+      - equal:
+          path: metadata.namespace
+          value: other
+
+  - it: uses the configured image
+    set:
+      mcpServer.enabled: true
+      mcpServer.image.repository: registry.example.com/mcp
+      mcpServer.image.tag: "9.9.9"
+      mcpServer.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/mcp:9.9.9
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: uses the default image repository
+    set:
+      mcpServer.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^ghcr.io/nebuly-ai/nebuly-mcp-server:.+$
+
+  - it: wires service URLs into the environment
+    set:
+      mcpServer.enabled: true
+      mcpServer.apiEndpoint: https://mcp.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MCP_SERVER_URL
+            value: https://mcp.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTHORIZATION_SERVER_URL
+            value: https://platform.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_CLIENT_ID
+            value: mcp-server
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+            value: http://nebuly-collector:4317
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "TENANT_REGISTRY_URL")].value
+          pattern: ^http://nebuly-auth-service\.nebuly\.svc\.cluster\.local:\d+$
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "BACKEND_URL")].value
+          pattern: ^http://nebuly-backend\.nebuly\.svc\.cluster\.local:\d+
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SERVER_PORT
+            value: "8080"
+
+  - it: reports OTEL status from collector.enabled
+    set:
+      mcpServer.enabled: true
+      collector.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_ENABLED
+            value: "false"
+
+  - it: reads the OAuth client secret from the chart-managed secret by default
+    set:
+      mcpServer.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-mcp-server-oauth-client
+                key: client-secret
+
+  - it: reads the OAuth client secret from an existing secret
+    set:
+      mcpServer.enabled: true
+      mcpServer.oauthClient.existingSecret.name: my-oauth
+      mcpServer.oauthClient.existingSecret.key: secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TENANT_REGISTRY_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: my-oauth
+                key: secret
+
+  - it: falls back to the default secret key when the key is empty
+    set:
+      mcpServer.enabled: true
+      mcpServer.oauthClient.existingSecret.key: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "TENANT_REGISTRY_CLIENT_SECRET")].valueFrom.secretKeyRef.key
+          value: client-secret
+
+  - it: configures Sentry
+    set:
+      mcpServer.enabled: true
+      mcpServer.sentry.enabled: true
+      mcpServer.sentry.dsn: https://key@sentry.example.com/1
+      mcpServer.sentry.environment: staging
+      mcpServer.sentry.tracesSampleRate: 0.5
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_DSN
+            value: https://key@sentry.example.com/1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_ENVIRONMENT
+            value: staging
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SENTRY_TRACES_SAMPLE_RATE
+            value: "0.5"
+
+  - it: defines liveness and readiness probes
+    set:
+      mcpServer.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /healthz
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /readyz
+            port: http
+
+  - it: applies resources, security contexts and tolerations
+    set:
+      mcpServer.enabled: true
+      mcpServer.resources:
+        requests:
+          cpu: 250m
+      mcpServer.tolerations:
+        - key: dedicated
+          operator: Exists
+      serviceAccount.name: custom-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 250m
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - key: dedicated
+              operator: Exists
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: custom-sa
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]
+
+  - it: omits optional pod settings by default
+    set:
+      mcpServer.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.tolerations
+      - notExists:
+          path: spec.template.metadata.annotations
+      - notExists:
+          path: spec.template.spec.imagePullSecrets
+
+  - it: adds pod labels, annotations and pull secrets
+    set:
+      mcpServer.enabled: true
+      mcpServer.podAnnotations:
+        foo: bar
+      mcpServer.podLabels:
+        extra: label
+      imagePullSecrets:
+        - name: regcred
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations.foo
+          value: bar
+      - equal:
+          path: spec.template.metadata.labels.extra
+          value: label
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred

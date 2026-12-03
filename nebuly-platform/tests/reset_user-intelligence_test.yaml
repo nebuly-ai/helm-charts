@@ -1,0 +1,197 @@
+suite: reset-user-intelligence cronjob
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - reset-user-intelligence_cronjob.yaml
+tests:
+  - it: is not rendered by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # This job is gated by `reprocessing.userIntelligence.enabled` in the template.
+
+  - it: renders a suspended CronJob when enabled
+    set:
+      reprocessing.userIntelligence.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CronJob
+      - isAPIVersion:
+          of: batch/v1
+      - equal:
+          path: metadata.name
+          value: reset-user-intelligence
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: metadata.labels["platform.nebuly.com/processing-stage"]
+          value: primary
+      - equal:
+          path: metadata.annotations["nebuly.com/release-name"]
+          value: nebuly
+      - equal:
+          path: spec.schedule
+          value: 0 0 30 2 *
+      - equal:
+          path: spec.suspend
+          value: true
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-ingestion-worker
+
+  - it: honours namespaceOverride
+    set:
+      reprocessing.userIntelligence.enabled: true
+      namespaceOverride: other
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: other
+
+  - it: runs the expected command
+    set:
+      reprocessing.userIntelligence.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value:
+            - python
+            - minkmaze
+            - jobs
+            - reset-db
+            - user_intelligence_aggregate
+            - nebuly
+
+  - it: wraps the command with ulimit when nofileLimit is set
+    set:
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.nofileLimit: 4096
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[0]
+          value: sh
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          value: ulimit -n 4096; exec "$@"
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[4]
+          value: python
+
+  - it: uses the primary processing image
+    set:
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: "1.2.3"
+      primaryProcessing.image.pullPolicy: Always
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/inference:1.2.3
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+
+  - it: takes resources from ingestionWorker.resources
+    set:
+      reprocessing.userIntelligence.enabled: true
+      ingestionWorker.resources:
+        requests:
+          cpu: 3
+          memory: 5Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.requests.cpu
+          value: 3
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.requests.memory
+          value: 5Gi
+
+  - it: sets job limits and scheduling from primaryProcessing
+    set:
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.backoffLimit: 2
+      primaryProcessing.activeDeadlineSeconds: 120
+      primaryProcessing.nodeSelector:
+        pool: gpu
+      primaryProcessing.tolerations:
+        - key: dedicated
+          operator: Exists
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.backoffLimit
+          value: 2
+      - equal:
+          path: spec.jobTemplate.spec.activeDeadlineSeconds
+          value: 120
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
+          value:
+            pool: gpu
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.tolerations
+          value:
+            - key: dedicated
+              operator: Exists
+
+  - it: injects the batch job model env
+    set:
+      reprocessing.userIntelligence.enabled: true
+      aiModels.modelEmbedding.name: my-embedding
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: EMBEDDING_MODEL_NAME
+            value: my-embedding
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: ANONYMIZATION_REPETITION_PENALTY
+            value: "1.0"
+
+  - it: mounts the Kafka CA certificate for the in-cluster Kafka
+    set:
+      reprocessing.userIntelligence.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+
+  - it: does not mount the Kafka CA certificate with an external Kafka
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      reprocessing.userIntelligence.enabled: true
+    asserts:
+      - notContains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kafka-cluster-ca-cert
+            mountPath: /etc/kafka
+            readOnly: true
+
+  - it: switches the models cache to a PVC when enabled
+    set:
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.modelsCache.enabled: true
+      primaryProcessing.modelsCache.storageClassName: fast
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.volumes
+          content:
+            name: models-cache
+            persistentVolumeClaim:
+              claimName: nebuly-primary-models-cache

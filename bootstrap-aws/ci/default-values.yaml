@@ -1,0 +1,8 @@
+# Values required to render the chart in CI.
+cluster-autoscaler:
+  rbac:
+    serviceAccount:
+      annotations:
+        eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/cluster-autoscaler"
+  autoDiscovery:
+    clusterName: "example-cluster"
