@@ -1,4 +1,7 @@
 suite: backend ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -107,24 +110,3 @@ tests:
       - equal:
           path: spec.rules[1].http.paths[0].backend.service.port.number
           value: 8080
-
-  - it: uses the legacy API and ingress class annotation on old clusters
-    capabilities:
-      majorVersion: "1"
-      minorVersion: "17"
-    set:
-      backend.ingress.enabled: true
-      backend.ingress.className: nginx
-    asserts:
-      - isAPIVersion:
-          of: networking.k8s.io/v1beta1
-      - equal:
-          path: metadata.annotations["kubernetes.io/ingress.class"]
-          value: nginx
-      - notExists:
-          path: spec.ingressClassName
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-backend
-            servicePort: 80

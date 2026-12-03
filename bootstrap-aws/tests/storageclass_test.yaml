@@ -1,4 +1,7 @@
 suite: EBS storage classes
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 templates:
   - gp2-csi.storageclass.yaml
   - gp3-csi.storageclass.yaml

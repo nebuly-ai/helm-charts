@@ -1,4 +1,7 @@
 suite: GKE storage class
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 templates:
   - hyperdisk-balanced.storageclass.yaml
 release:

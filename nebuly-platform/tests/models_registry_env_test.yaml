@@ -1,4 +1,7 @@
 suite: AI models registry environment (aiModels.env)
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 # The aiModels.env helper is shared by the ingestion worker, processing jobs and
 # the models sync job. It is checked here through the ingestion-worker Deployment.
 values:

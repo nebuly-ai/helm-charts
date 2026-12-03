@@ -33,8 +33,10 @@ doc: helm-docs-bin ## Generate Helm charts documentation
 
 ##@ Tests
 
-## Kubernetes version used to render and validate the manifests.
-KUBE_VERSION ?= 1.34.0
+## Kubernetes version used to lint, render and validate the manifests. Every suite in tests/
+## sets the same version in `capabilities`, since helm-unittest has no command-line flag for it.
+KUBE_VERSION ?= 1.36.0
+KUBE_MINOR := $(word 2,$(subst ., ,$(KUBE_VERSION)))
 ## Values files used for linting and schema validation. Falls back to the default values.
 CI_VALUES ?= $(wildcard ci/*-values.yaml)
 ## CustomResourceDefinitions shipped by vendored subcharts are skipped: kubeconform has no schema for them.
@@ -43,12 +45,17 @@ KUBECONFORM_SCHEMAS ?= -skip CustomResourceDefinition -schema-location default \
 
 .PHONY: lint
 lint: ## Lint the chart with each values file in ci/.
-	@if [ -z "$(CI_VALUES)" ]; then helm lint --strict . ; fi
-	@for f in $(CI_VALUES); do echo "==> helm lint -f $$f"; helm lint --strict . -f $$f || exit 1; done
+	@if [ -z "$(CI_VALUES)" ]; then helm lint --strict --kube-version $(KUBE_VERSION) . ; fi
+	@for f in $(CI_VALUES); do echo "==> helm lint -f $$f"; helm lint --strict --kube-version $(KUBE_VERSION) . -f $$f || exit 1; done
 
 .PHONY: unit-test
-unit-test: ## Run the helm-unittest suites in tests/.
-	helm unittest --strict --color .
+unit-test: ## Run the helm-unittest suites in tests/ (each one pinned to KUBE_VERSION).
+	@missing=$$(grep -L '^  minorVersion: "$(KUBE_MINOR)"' tests/*_test.yaml); \
+	if [ -n "$$missing" ]; then \
+		echo "These suites do not set capabilities.minorVersion \"$(KUBE_MINOR)\" (Kubernetes $(KUBE_VERSION)):"; \
+		echo "$$missing"; exit 1; \
+	fi
+	helm unittest --strict .
 
 .PHONY: validate
 validate: ## Render the chart with each values file in ci/ and validate the manifests with kubeconform.

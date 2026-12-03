@@ -1,4 +1,7 @@
 suite: subchart values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 release:
   name: bootstrap
   namespace: nebuly-bootstrap

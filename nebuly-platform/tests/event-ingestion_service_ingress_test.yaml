@@ -1,4 +1,7 @@
 suite: event-ingestion service and ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:

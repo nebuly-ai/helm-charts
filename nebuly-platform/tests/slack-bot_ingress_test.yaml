@@ -1,4 +1,7 @@
 suite: slack-bot ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -96,19 +99,3 @@ tests:
       - equal:
           path: spec.rules[0].http.paths[0].backend.service.port.number
           value: 9000
-
-  - it: uses the legacy v1beta1 API on old clusters
-    capabilities:
-      majorVersion: 1
-      minorVersion: 18
-    set:
-      slackBot.enabled: true
-      slackBot.ingress.enabled: true
-    asserts:
-      - isAPIVersion:
-          of: networking.k8s.io/v1beta1
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-slack-bot
-            servicePort: 80

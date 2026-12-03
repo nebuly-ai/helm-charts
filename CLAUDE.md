@@ -50,7 +50,7 @@ Customers upgrade in place, so renaming or removing a value, or changing a defau
 Each chart has the same `make` targets, run from the chart directory. CI (`.github/workflows/ci.yaml`) runs them for every changed chart on PRs and on `main`:
 
 ```bash
-make lint        # helm lint --strict with each ci/*-values.yaml
+make lint        # helm lint --strict --kube-version 1.36.0 with each ci/*-values.yaml
 make unit-test   # helm-unittest suites in tests/ (needs the helm-unittest plugin)
 make validate    # helm template with each ci/*-values.yaml, piped to kubeconform
 make test        # all three
@@ -63,6 +63,7 @@ Install the tools with `helm plugin install https://github.com/helm-unittest/hel
 
 - Tests live in `<chart>/tests/*_test.yaml` and use [helm-unittest](https://github.com/helm-unittest/helm-unittest). `tests/` and `ci/` are excluded from the package by `.helmignore`.
 - `nebuly-platform` suites use `ci/minimal-values.yaml` as base values. Name a suite after the component it covers (`backend_deployment_test.yaml`).
+- Everything runs against Kubernetes 1.36 (`KUBE_VERSION` in each chart's Makefile). helm-unittest has no flag for it, so every suite starts with `capabilities: {majorVersion: "1", minorVersion: "36"}`, and `make unit-test` fails on a suite without it. When moving to a new version, update `KUBE_VERSION` and every suite together.
 - Every change to a template or to `_validation.tpl` comes with tests: one for each new branch (on and off), and a failing plus a passing case for each validation rule in `tests/validation_test.yaml`.
 - Do not assert on microservice image tags or use snapshot tests: tags change with every image update.
 - Add a values file to `ci/` when a feature needs a whole new configuration (for example external Kafka): lint and kubeconform run on every file there.

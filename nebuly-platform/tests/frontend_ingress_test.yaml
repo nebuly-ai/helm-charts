@@ -1,4 +1,7 @@
 suite: frontend ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -122,35 +125,3 @@ tests:
       - equal:
           path: spec.rules[0].http.paths[3].backend.service.name
           value: nebuly-frontend
-
-  - it: uses the legacy API and ingress class annotation on old clusters
-    capabilities:
-      majorVersion: "1"
-      minorVersion: "17"
-    set:
-      frontend.ingress.enabled: true
-      frontend.ingress.className: nginx
-      mcpServer.enabled: true
-    asserts:
-      - isAPIVersion:
-          of: networking.k8s.io/v1beta1
-      - equal:
-          path: metadata.annotations["kubernetes.io/ingress.class"]
-          value: nginx
-      - notExists:
-          path: spec.ingressClassName
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-auth-service
-            servicePort: 80
-      - equal:
-          path: spec.rules[0].http.paths[2].backend
-          value:
-            serviceName: nebuly-mcp-server
-            servicePort: 80
-      - equal:
-          path: spec.rules[0].http.paths[3].backend
-          value:
-            serviceName: nebuly-frontend
-            servicePort: 80

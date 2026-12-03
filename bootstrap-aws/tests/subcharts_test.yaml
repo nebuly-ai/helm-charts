@@ -1,4 +1,7 @@
 suite: subchart values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/default-values.yaml
 release:

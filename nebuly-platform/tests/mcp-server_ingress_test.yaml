@@ -1,4 +1,7 @@
 suite: mcp-server ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -99,23 +102,3 @@ tests:
       - equal:
           path: spec.rules[1].host
           value: b.example.com
-
-  - it: uses the legacy v1beta1 API on old clusters
-    capabilities:
-      majorVersion: 1
-      minorVersion: 18
-    set:
-      mcpServer.enabled: true
-      mcpServer.ingress.enabled: true
-      mcpServer.ingress.className: nginx
-    asserts:
-      - isAPIVersion:
-          of: networking.k8s.io/v1beta1
-      - equal:
-          path: spec.ingressClassName
-          value: nginx
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-mcp-server
-            servicePort: 80

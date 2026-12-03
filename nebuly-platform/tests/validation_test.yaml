@@ -1,4 +1,7 @@
 suite: values validation
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 templates:
   - validation.yaml
 values:

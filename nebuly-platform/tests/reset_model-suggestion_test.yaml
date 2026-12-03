@@ -1,4 +1,7 @@
 suite: reset-model-suggestion cronjob
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:

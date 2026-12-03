@@ -1,4 +1,7 @@
 suite: Azure disk storage class
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 templates:
   - managed-csi-zrs.storageclass.yaml
 release:

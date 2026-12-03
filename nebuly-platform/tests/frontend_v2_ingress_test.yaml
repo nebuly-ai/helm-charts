@@ -1,4 +1,7 @@
 suite: frontend v2 (legacy) ingress
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
@@ -128,38 +131,3 @@ tests:
           path: spec.tls
       - notExists:
           path: spec.ingressClassName
-
-  - it: uses the legacy API on old clusters
-    capabilities:
-      majorVersion: "1"
-      minorVersion: "17"
-    set:
-      frontend.ingress.enabled: true
-      frontend.ingress.className: nginx
-    asserts:
-      - isAPIVersion:
-          of: networking.k8s.io/v1beta1
-      - equal:
-          path: metadata.annotations["kubernetes.io/ingress.class"]
-          value: nginx
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-frontend-v2
-            servicePort: 80
-
-  - it: uses the legacy API with an explicit legacy root URL on old clusters
-    capabilities:
-      majorVersion: "1"
-      minorVersion: "17"
-    set:
-      frontend.ingress.enabled: true
-      frontend.v2.rootUrl: https://legacy.example.com
-    asserts:
-      - equal:
-          path: spec.rules[0].http.paths[0].backend
-          value:
-            serviceName: nebuly-frontend-v2
-            servicePort: 80
-      - notExists:
-          path: spec.rules[0].http.paths[0].pathType

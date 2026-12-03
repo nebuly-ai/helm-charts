@@ -1,4 +1,7 @@
 suite: NOTES.txt
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:

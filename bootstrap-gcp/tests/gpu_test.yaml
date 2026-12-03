@@ -1,4 +1,7 @@
 suite: GPU drivers and quotas
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 release:
   name: bootstrap
   namespace: nebuly-bootstrap

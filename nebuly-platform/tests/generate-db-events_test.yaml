@@ -1,4 +1,7 @@
 suite: generate DB events cronjob
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
 values:
   - ../ci/minimal-values.yaml
 release:
