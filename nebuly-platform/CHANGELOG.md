@@ -1,8 +1,10 @@
 # Changelog
 
-## v1.115.0
+## v1.114.0
 
 ### Features
+* Loki now stores logs on its own persistent volume (`loki.loki.storage.type: filesystem`) instead of the bundled MinIO, which is no longer maintained and whose image can no longer be pulled. Loki needs no object storage by default. To use object storage instead (AWS S3, GCS, Azure Blob or any S3-compatible endpoint), set `loki.loki.storage` and the `object_store` of `loki.loki.schemaConfig` as documented in the [Loki chart](https://github.com/grafana-community/helm-charts/tree/main/charts/loki).
+* The Loki dependency moved from `grafana/loki` 6.53 to the community chart `grafana-community/loki` 21.6, and the default Loki image from 3.6.5 to 3.7.11. The `grafana/loki` chart now targets Grafana Enterprise Logs only.
 * Grafana Alloy replaces Promtail, which reached end of life on March 2, 2026, as the log collector. It runs on every node, collects the same logs with the same labels, and sends them to the same destinations. New values: `telemetry.alloy.enabled`, `telemetry.alloy.sendLogs`, `telemetry.alloy.image` and `telemetry.alloy.resources`.
 * The telemetry credentials used to send logs to Nebuly are now read from the telemetry secret (`telemetry.existingSecret` or the one the chart creates) instead of being written in plain text in the collector ConfigMap. Sending logs to Nebuly now also works with `telemetry.existingSecret`.
 * The log collector is only deployed when its logs have a destination: `loki.enabled` or `telemetry.alloy.sendLogs`.
@@ -10,12 +12,6 @@
 
 ### Deprecations
 * `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are deprecated but still honored when set: the collector is disabled if either `telemetry.promtail.enabled` or `telemetry.alloy.enabled` is false, and logs are sent to Nebuly if either `sendLogs` is true. Move them to `telemetry.alloy.*`. `telemetry.promtail.image` is no longer used: set `telemetry.alloy.image` instead.
-
-## v1.114.0
-
-### Features
-* Loki now stores logs on its own persistent volume (`loki.loki.storage.type: filesystem`) instead of the bundled MinIO, which is no longer maintained and whose image can no longer be pulled. Loki needs no object storage by default. To use object storage instead (AWS S3, GCS, Azure Blob or any S3-compatible endpoint), set `loki.loki.storage` and the `object_store` of `loki.loki.schemaConfig` as documented in the [Loki chart](https://github.com/grafana-community/helm-charts/tree/main/charts/loki).
-* The Loki dependency moved from `grafana/loki` 6.53 to the community chart `grafana-community/loki` 21.6, and the default Loki image from 3.6.5 to 3.7.11. The `grafana/loki` chart now targets Grafana Enterprise Logs only.
 
 ### Breaking changes
 These apply only if `loki.enabled` is true (the default).
