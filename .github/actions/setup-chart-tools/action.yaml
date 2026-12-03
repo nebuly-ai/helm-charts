@@ -1,5 +1,5 @@
 name: Set up chart tools
-description: Install Helm and, optionally, the helm-unittest plugin, kubeconform and Go (for helm-docs).
+description: Install Helm and, optionally, the helm-unittest plugin, kubeconform and helm-docs.
 
 inputs:
   helm-version:
@@ -11,9 +11,9 @@ inputs:
   kubeconform-version:
     description: kubeconform version. Empty to skip.
     default: v0.8.0
-  go:
-    description: If "true", install Go so that `make doc` can build helm-docs.
-    default: "false"
+  helm-docs-version:
+    description: helm-docs version, matching HELM_DOCS_VERSION in the chart Makefiles. Empty to skip.
+    default: v1.14.2
 
 runs:
   using: composite
@@ -46,9 +46,15 @@ runs:
           | tar -xz -C "$RUNNER_TEMP/bin" kubeconform
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-    - name: Set up Go
-      if: inputs.go == 'true'
-      uses: actions/setup-go@v7
-      with:
-        go-version: stable
-        cache: false
+    - name: Install helm-docs
+      if: inputs.helm-docs-version != ''
+      shell: bash
+      env:
+        VERSION: ${{ inputs.helm-docs-version }}
+      run: |
+        # Prebuilt release binary; `make doc` uses it through HELM_DOCS instead of building it with Go.
+        mkdir -p "$RUNNER_TEMP/bin"
+        curl -sSfL "https://github.com/norwoodj/helm-docs/releases/download/${VERSION}/helm-docs_${VERSION#v}_Linux_x86_64.tar.gz" \
+          | tar -xz -C "$RUNNER_TEMP/bin" helm-docs
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        echo "HELM_DOCS=$RUNNER_TEMP/bin/helm-docs" >> "$GITHUB_ENV"

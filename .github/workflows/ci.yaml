@@ -32,8 +32,6 @@ jobs:
 
       - name: Set up chart tools
         uses: ./.github/actions/setup-chart-tools
-        with:
-          go: "true"
 
       # nebuly-platform
       - name: "nebuly-platform: check vendored dependencies"

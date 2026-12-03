@@ -22,8 +22,8 @@ HELM_DOCS_VERSION ?= v1.14.2
 
 .PHONY: helm-docs-bin ## Download helm-docs if necessary
 helm-docs-bin: $(HELM_DOCS)
-$(HELM_DOCS): $(LOCALBIN)
-	test -s $(LOCALBIN)/helm-docs || GOBIN=$(LOCALBIN) go install github.com/norwoodj/helm-docs/cmd/helm-docs@$(HELM_DOCS_VERSION)
+$(HELM_DOCS): | $(LOCALBIN)
+	test -s $@ || GOBIN=$(LOCALBIN) go install github.com/norwoodj/helm-docs/cmd/helm-docs@$(HELM_DOCS_VERSION)
 
 
 ##@ Helm charts
