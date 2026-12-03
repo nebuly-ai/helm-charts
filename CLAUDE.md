@@ -46,7 +46,12 @@ Three public Terraform modules generate the `nebuly-platform` values file that c
 - [terraform-azurerm-nebuly-platform](https://github.com/nebuly-ai/terraform-azurerm-nebuly-platform)
 - [terraform-google-nebuly-platform](https://github.com/nebuly-ai/terraform-google-nebuly-platform)
 
-The values come from `templates/helm-values.tpl.yaml` in each repo. Read it on the latest `origin/main`, not a local checkout, which may be behind. Look for values the change renames or removes, and for subchart keys a new subchart schema rejects. To check a module, extract the affected block, replace the `${...}` placeholders with `example.com` style values, and render it on top of `ci/test-values.yaml` with `helm template`. List the modules that need changes, and the exact lines, in the chart PR and to the user.
+The values come from `templates/helm-values.tpl.yaml` in each repository. To check them:
+
+- Read the template on the latest `origin/main`, not a local checkout, which may be behind.
+- Look for values the change renames or removes, and for subchart keys a new subchart schema rejects.
+- Extract the affected block, replace the `${...}` placeholders with `example.com` style values, and render it on top of `ci/test-values.yaml` with `helm template`.
+- List the modules that need changes, and the exact lines, in the chart PR and to the user.
 
 ## Changelog
 
