@@ -1,0 +1,66 @@
+# CLAUDE.md
+
+Public repo of Helm charts used by customers to install Nebuly Platform. Anything committed here is public, and so is every published chart package.
+
+## Layout
+
+- `nebuly-platform/`: the main chart. Published to GHCR, Docker Hub and GAR.
+- `bootstrap-aws/`, `bootstrap-azure/`, `bootstrap-gcp/`: cluster prerequisites (ingress, cert-manager, GPU plugins, CSI drivers). They are optional dependencies of `nebuly-platform`, pulled in via `file://../bootstrap-<cloud>`.
+- Templates are named `<component>_<kind>.yaml` (for example `backend_deployment.yaml`). Shared logic lives in `_helpers.tpl` and `_<component>.tpl`.
+- Use the existing helpers for names, labels and annotations (`<component>.fullname`, `<component>.labels`, `nebuly-platform.annotations`, `nebuly-platform.namespace`) instead of writing them by hand.
+
+## Checklist for every change
+
+1. **Values**: every new value goes in `values.yaml` with a `# --` comment above it. helm-docs turns those comments into the README.
+2. **Validation**: a required or constrained value gets a `chart.validateValues.<path>` template in `templates/_validation.tpl`, appended to `$messages` in `chart.validateValues`. Follow the existing message format (`values: <path>` then an indented explanation).
+3. **Chart version**: bump `version` in the chart's `Chart.yaml` (see Versioning).
+4. **Docs**: run `make doc` in the chart directory and commit the regenerated `README.md`. CI fails if it is out of date. Edit `README.md.gotmpl`, never `README.md` directly.
+5. **Bootstrap charts**: if a bootstrap chart's version changes, update its range in `nebuly-platform/Chart.yaml` and run `helm dependency update nebuly-platform`.
+6. **CHANGELOG**: only if the change is notable (see Changelog).
+
+## Versioning
+
+- Always bump at least the **patch** version of the chart.
+- If any microservice image gets a **minor** (or major) bump, bump the chart's **minor** version and reset the patch to 0.
+- `appVersion` is not used for releases. Leave it alone.
+
+Microservice images live in `nebuly-platform/values.yaml` as `<component>.image.tag` (backend, frontend, frontend v2, event-ingestion, ingestion-worker, models-sync, inference, monitoring, tenant-registry, mcp-server, remote-access, slack-bot). An image update means: change the tag(s), bump `Chart.yaml`, then run `make doc`.
+
+## Changelog
+
+`nebuly-platform/CHANGELOG.md` records only notable changes to the **Helm chart structure**: new or removed values, new components, changed defaults, migrations and breaking changes. Do not record microservice image bumps. Breaking changes go under a `### Breaking changes` heading with upgrade steps (see the v1.79.0 Kafka KRaft entry).
+
+## Backward compatibility
+
+Customers upgrade in place, so renaming or removing a value, or changing a default, can break their install. Prefer adding a new value and keeping a fallback to the old one in the template. If a break is unavoidable, document it in the CHANGELOG with upgrade steps.
+
+## Verifying changes
+
+```bash
+helm lint nebuly-platform
+helm lint bootstrap-aws bootstrap-azure bootstrap-gcp   # if touched
+cd nebuly-platform && make doc && git diff --stat       # README must be committed
+```
+
+`helm template` on the default values fails validation on purpose. Render with the placeholder values in `nebuly-platform/ci/test-values.yaml` (excluded from the package by `.helmignore`):
+
+```bash
+helm template t nebuly-platform -f nebuly-platform/ci/test-values.yaml
+```
+
+If a new validation rule makes that file fail, add the new required value to it with an `example.com` style placeholder. Add `--set` flags to turn on the feature you changed (for example `kafka.external=true`, `clickhouse.enabled=true`, `loki.enabled=true`, `bootstrap-aws.enabled=true`) and check the resources it renders.
+
+## Releases
+
+Pushing a tag `nebuly-platform-vX.Y.Z` (matching the `Chart.yaml` version) triggers a release. CI then publishes to all three registries. Never create or push tags, and never run `make helm-push`, unless explicitly asked.
+
+## Do not commit
+
+- `*.tmp.yaml` (local and staging values files), `dockerconfig.json`, `bin/`, `charts/*.tgz`.
+- Secrets, real hostnames, customer or tenant names, internal cluster details. Use `example.com` placeholders in docs and examples.
+
+## Other
+
+- Commits follow conventional commits, lowercase and imperative: `feat: ...`, `fix: ...`, `chore: update backend`.
+- Adding a dependency with a copyleft license (LGPL, AGPL)? Add it to `NOTICE.md`.
+- Super-linter runs on PRs (markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.
