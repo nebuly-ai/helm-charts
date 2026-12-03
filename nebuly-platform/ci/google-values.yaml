@@ -5,11 +5,11 @@ frontend:
 auth:
   postgresServer: "postgres.example.com"
   postgresUser: "auth-user"
-  postgresPassword: "auth-password"
+  postgresPassword: "auth-password"  # gitleaks:allow
 analyticDatabase:
   server: "postgres.example.com"
   user: "analytics-user"
-  password: "analytics-password"
+  password: "analytics-password"  # gitleaks:allow
 google:
   enabled: true
   project: "example-project"

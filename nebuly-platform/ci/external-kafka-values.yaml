@@ -7,14 +7,14 @@ auth:
   existingSecret:
     name: "auth-db"
     postgresUserKey: "user"
-    postgresPasswordKey: "password"
+    postgresPasswordKey: "password"  # gitleaks:allow
     jwtSigningKey: "jwt"
 analyticDatabase:
   server: "postgres.example.com"
   existingSecret:
     name: "analytics-db"
     userKey: "user"
-    passwordKey: "password"
+    passwordKey: "password"  # gitleaks:allow
 openAi:
   enabled: true
   endpoint: "https://api.openai.com/v1"
@@ -29,6 +29,6 @@ kafka:
   bootstrapServers: "kafka-1.example.com:9092,kafka-2.example.com:9092"
   saslMechanism: PLAIN
   saslUsername: "kafka-user"
-  saslPassword: "kafka-password"
+  saslPassword: "kafka-password"  # gitleaks:allow
 strimzi:
   enabled: false

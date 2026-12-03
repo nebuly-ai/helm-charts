@@ -693,7 +693,7 @@ tests:
     set:
       frontend.enableLLMIssueHiding: true
       backend.settings.enableUserAnonymization: true
-      backend.settings.userAnonymizationKey: 0123456789abcdef0123456789abcdef
+      backend.settings.userAnonymizationKey: 0123456789abcdef0123456789abcdef  # gitleaks:allow
       backend.settings.scriptProjectIds: ["p1", "p2"]
       backend.settings.multiTenancyMode: static_schema
       backend.sentry.enabled: true

@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Public repo of Helm charts used by customers to install Nebuly Platform. Anything committed here is public, and so is every published chart package.
+Public repository of Helm charts used by customers to install Nebuly Platform. Anything committed here is public, and so is every published chart package.
 
 ## Layout
 
@@ -89,4 +89,4 @@ Pushing a tag `<chart>-vX.Y.Z` (for example `nebuly-platform-vX.Y.Z`, matching t
 
 - Commits follow conventional commits, lowercase and imperative: `feat: ...`, `fix: ...`, `chore: update backend`.
 - Adding a dependency with a copyleft license (LGPL, AGPL)? Add it to `NOTICE.md`.
-- Super-linter runs on PRs (markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.
+- Super-linter runs on PRs (Markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.
