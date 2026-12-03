@@ -82,7 +82,7 @@ Pushing a tag `<chart>-vX.Y.Z` (for example `nebuly-platform-vX.Y.Z`, matching t
 
 ## Do not commit
 
-- `*.tmp.yaml` (local and staging values files), `dockerconfig.json`, `bin/`, `charts/*.tgz`.
+- `*.tmp.yaml` (local and staging values files), `dockerconfig.json`, `bin/`.
 - Secrets, real hostnames, customer or tenant names, internal cluster details. Use `example.com` placeholders in docs and examples.
 
 ## Other
