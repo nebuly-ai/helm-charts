@@ -1,0 +1,27 @@
+# Minimal placeholder values that pass the chart's validation, for local
+# `helm template` / `helm lint` runs. Not a real configuration.
+frontend:
+  backendApiUrl: https://api.example.com
+  authApiUrl: https://auth.example.com
+
+auth:
+  postgresServer: pg.example.com
+  postgresUser: user
+  postgresPassword: pass
+
+analyticDatabase:
+  server: pg.example.com
+  user: user
+  password: pass
+
+openAi:
+  enabled: true
+  endpoint: https://openai.example.com
+  tier1ModelDeployment: tier1
+  tier2ModelDeployment: tier2
+  tier3ModelDeployment: tier3
+
+aiModels:
+  registry: aws_s3
+  aws:
+    bucketName: models-example

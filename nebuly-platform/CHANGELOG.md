@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.113.0
+
+### Fixes
+* Values validation now checks allowed values exactly. Before, partial or empty values passed (for example `aiModels.registry: azure` or `kafka.saslMechanism: SHA`). Affects `aiModels.registry`, `kafka.saslMechanism`, `backend.settings.multiTenancyMode`, `interactionsAccessControl.openDetailsMode` and `clickhouse.backups.remoteStorage`.
+* `auth.loginModes` is now parsed as a comma-separated list: unknown modes are rejected, and at least one mode is required.
+* ClickHouse backups to `gcp_bucket` now require `clickhouse.backups.gcp.bucketName`, and to `azure_storage` require `storageAccountName`, `storageContainerName` and `storageAccountKey` (or `existingSecret.name`). Before, only `aws_s3` settings were checked.
+* `strimzi.enabled` must be false when `kafka.external` is true, since the Strimzi operator is only used by the chart-managed Kafka cluster.
+* Only one of `bootstrap-aws`, `bootstrap-azure`, `bootstrap-gcp` can be enabled.
+* URL values (`frontend.backendApiUrl`, `frontend.authApiUrl`, `openAi.endpoint`) now accept hosts without a dot, such as in-cluster service names. `frontend.rootUrl` is validated when set.
+
+### Breaking changes
+* `aiModels.registry` is now required. Installs that left it empty will fail validation on upgrade: set it to one of `aws_s3`, `azure_ml`, `azure_storage`, `gcp_bucket`.
+* Installs whose values contain one of the invalid values or combinations above will fail validation on upgrade until fixed.
+
 ## v1.92.13
 
 ### Features

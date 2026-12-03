@@ -70,6 +70,14 @@ nebuly.com/release-name: {{ .Release.Name }}
 {{- printf "http://%s-collector:4317" .Release.Name -}}
 {{- end }}
 
+{{/*
+HTTP OTLP endpoint (port 4318). Used by the frontend, which exports over HTTP
+rather than gRPC.
+*/}}
+{{- define "nebuly-platform.collectorHttpEndpoint" -}}
+{{- printf "http://%s-collector:4318/" .Release.Name -}}
+{{- end }}
+
 {{- define "collector.fullname" -}}
 {{- printf "%s-collector" .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- end }}
