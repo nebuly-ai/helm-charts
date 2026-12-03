@@ -38,7 +38,10 @@
 {{- $messages = append $messages (include "chart.validateValues.kafka.saslGssapiService" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.kafka.saslGssapiPrincipal" .) -}}
 {{- end -}}
+{{- $messages = append $messages (include "chart.validateValues.kafka.externalWithStrimzi" .) -}}
 {{- end -}}
+{{/* Bootstrap charts */}}
+{{- $messages = append $messages (include "chart.validateValues.bootstrap" .) -}}
 {{/* Azure OpenAI */}}
 {{- $messages = append $messages (include "chart.validateValues.apiModelProvider" .) -}}
 {{- if .Values.openAi.enabled -}}
@@ -83,6 +86,10 @@
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.remoteStorage" .) -}}
 {{- if eq .Values.clickhouse.backups.remoteStorage "aws_s3" -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.aws_s3" .) -}}
+{{- else if eq .Values.clickhouse.backups.remoteStorage "gcp_bucket" -}}
+{{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.gcp_bucket" .) -}}
+{{- else if eq .Values.clickhouse.backups.remoteStorage "azure_storage" -}}
+{{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.azure_storage" .) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -509,5 +516,49 @@ values: clickhouse.backups.aws.region
 {{- if empty .Values.clickhouse.backups.aws.bucketName  -}}
 values: clickhouse.backups.aws.bucketName
   `bucketName` is required when remoteStorage is aws_s3, and should be a non-empty string
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.clickhouse.backups.gcp_bucket" -}}
+{{- if empty .Values.clickhouse.backups.gcp.bucketName -}}
+values: clickhouse.backups.gcp.bucketName
+  `bucketName` is required when remoteStorage is gcp_bucket, and should be a non-empty string
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.clickhouse.backups.azure_storage" -}}
+{{- if empty .Values.clickhouse.backups.azure.storageAccountName -}}
+values: clickhouse.backups.azure.storageAccountName
+  `storageAccountName` is required when remoteStorage is azure_storage, and should be a non-empty string
+{{- end -}}
+{{- if empty .Values.clickhouse.backups.azure.storageContainerName }}
+values: clickhouse.backups.azure.storageContainerName
+  `storageContainerName` is required when remoteStorage is azure_storage, and should be a non-empty string
+{{- end -}}
+{{- if and (empty .Values.clickhouse.backups.azure.storageAccountKey) (empty .Values.clickhouse.backups.azure.existingSecret.name) }}
+values: clickhouse.backups.azure.storageAccountKey
+  `storageAccountKey` is required when remoteStorage is azure_storage and `clickhouse.backups.azure.existingSecret.name` is empty
+{{- end -}}
+{{- end -}}
+
+{{/* Kafka: the Strimzi operator is only used by the chart-managed Kafka cluster. */}}
+{{- define "chart.validateValues.kafka.externalWithStrimzi" -}}
+{{- if .Values.strimzi.enabled -}}
+values: kafka.external / strimzi.enabled
+  `strimzi.enabled` should be false when `kafka.external` is true: the Strimzi operator is only used by the Kafka cluster deployed by this chart
+{{- end -}}
+{{- end -}}
+
+{{/* Bootstrap charts: each one targets a single cloud provider. */}}
+{{- define "chart.validateValues.bootstrap" -}}
+{{- $enabled := list -}}
+{{- range $chart := list "bootstrap-aws" "bootstrap-azure" "bootstrap-gcp" -}}
+{{- if (index $.Values $chart).enabled -}}
+{{- $enabled = append $enabled $chart -}}
+{{- end -}}
+{{- end -}}
+{{- if gt (len $enabled) 1 -}}
+values: {{ join ".enabled / " $enabled }}.enabled
+  only one bootstrap chart can be enabled, but {{ join ", " $enabled }} are enabled
 {{- end -}}
 {{- end -}}
