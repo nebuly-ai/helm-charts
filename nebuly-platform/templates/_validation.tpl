@@ -2,7 +2,7 @@
 {{- define "chart.validateValues" -}}
 {{- $messages := list -}}
 {{/* Frontend */}}
-{{/*{{- $messages = append $messages (include "chart.validateValues.frontend.rootUrl" .) -}}*/}}
+{{- $messages = append $messages (include "chart.validateValues.frontend.rootUrl" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.frontend.backendApiUrl" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.frontend.authApiUrl" .) -}}
 {{/* Backend */}}
@@ -12,6 +12,7 @@
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresServer" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresUser" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresPassword" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.auth.loginModes" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.microsoft" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.google" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.okta" .) -}}
@@ -80,7 +81,7 @@
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.replicas" .) -}}
 {{- if .Values.clickhouse.backups.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.remoteStorage" .) -}}
-{{- if and .Values.clickhouse.backups.enabled (eq .Values.clickhouse.backups.remoteStorage "aws_s3") -}}
+{{- if eq .Values.clickhouse.backups.remoteStorage "aws_s3" -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.aws_s3" .) -}}
 {{- end -}}
 {{- end -}}
@@ -92,7 +93,17 @@
 
 {{- if $message -}}
 {{- printf "\nValues validation:\n%s" $message | fail -}}
-{{ fail "" }}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Returns "true" if the given string is an http(s) or ws(s) URL, otherwise "".
+Single-label hosts (e.g. in-cluster service names like "backend") are allowed.
+Usage: {{ include "chart.validateValues.isUrl" .Values.some.url }}
+*/}}
+{{- define "chart.validateValues.isUrl" -}}
+{{- if regexMatch "^(https?|wss?)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)*(:[0-9]+)?(/.*)?$" . -}}
+true
 {{- end -}}
 {{- end -}}
 
@@ -104,8 +115,22 @@ values: auth.postgresServer
 {{- end -}}
 {{- end -}}
 
+{{- define "chart.validateValues.auth.loginModes" -}}
+{{- $modes := include "frontend.loginModes" . | fromJsonArray -}}
+{{- if empty $modes -}}
+values: auth.loginModes
+  `loginModes` is required and should contain at least one login mode
+{{- end -}}
+{{- range $modes -}}
+{{- if not (has . (list "password" "microsoft" "okta" "google")) }}
+values: auth.loginModes
+  `loginModes` contains an unknown login mode "{{ . }}". Allowed values: password, microsoft, okta, google
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "chart.validateValues.auth.microsoft" -}}
-{{- if and (not .Values.auth.microsoft.enabled) (contains "microsoft" .Values.auth.loginModes) -}}
+{{- if and (not .Values.auth.microsoft.enabled) (has "microsoft" (include "frontend.loginModes" . | fromJsonArray)) -}}
 values: auth.loginModes
   `loginModes` cannot contain "microsoft" when `auth.microsoft.enabled` is false
 {{- end -}}
@@ -120,7 +145,7 @@ values: auth.microsoft.tenantId
 {{- end -}}
 
 {{- define "chart.validateValues.auth.google" -}}
-{{- if and (not .Values.auth.google.enabled) (contains "google" .Values.auth.loginModes) -}}
+{{- if and (not .Values.auth.google.enabled) (has "google" (include "frontend.loginModes" . | fromJsonArray)) -}}
 values: auth.loginModes
   `loginModes` cannot contain "google" when `auth.google.enabled` is false
 {{- end -}}
@@ -135,7 +160,7 @@ values: auth.google.redirectUri
 {{- end -}}
 
 {{- define "chart.validateValues.auth.okta" -}}
-{{- if and (not .Values.auth.okta.enabled) (contains "okta" .Values.auth.loginModes) -}}
+{{- if and (not .Values.auth.okta.enabled) (has "okta" (include "frontend.loginModes" . | fromJsonArray)) -}}
 values: auth.loginModes
   `loginModes` cannot contain "okta" when `auth.okta.enabled` is false
 {{- end -}}
@@ -207,7 +232,7 @@ values: kafka.bootstrapServers
 {{- end -}}
 
 {{- define "chart.validateValues.kafka.saslMechanism" -}}
-{{- if not (contains .Values.kafka.saslMechanism "PLAIN GSSAPI SCRAM-SHA-512") -}}
+{{- if not (has .Values.kafka.saslMechanism (list "PLAIN" "GSSAPI" "SCRAM-SHA-512")) -}}
 values: kafka.saslMechanism
     `saslMechanism` should be one of the following values: PLAIN, GSSAPI, SCRAM-SHA-512
 {{- end -}}
@@ -272,7 +297,7 @@ values: openAi.enabled / google.enabled
 values: openAi.endpoint
   `endpoint` is required and should be a non-empty string
 {{- else -}}
-{{- if not (regexMatch "^(https?|wss?)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+(:[0-9]+)?(/.*)?$" .Values.openAi.endpoint) -}}
+{{- if not (include "chart.validateValues.isUrl" .Values.openAi.endpoint) -}}
 values: openAi.endpoint
   `endpoint` should be a valid URL.
 {{- end -}}
@@ -333,24 +358,20 @@ values: google.tier3ModelDeployment
 {{- end -}}
 
 {{/* Frontend validation. */}}
-{{/*{{- define "chart.validateValues.frontend.rootUrl" -}}*/}}
-{{/*{{- if empty .Values.frontend.rootUrl -}}*/}}
-{{/*values: frontend.rootUrl*/}}
-{{/*  `rootUrl` is required and should be a non-empty string.*/}}
-{{/*{{- else -}}*/}}
-{{/*{{- if not (regexMatch "^(https?|wss?)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+(:[0-9]+)?(/.*)?$" .Values.frontend.rootUrl) -}}*/}}
-{{/*values: frontend.rootUrl*/}}
-{{/*  `rootUrl` should be a valid URL.*/}}
-{{/*{{- end -}}*/}}
-{{/*{{- end -}}*/}}
-{{/*{{- end -}}*/}}
+{{/* `rootUrl` is optional (required only by the Slack bot, see below), but must be a URL when set. */}}
+{{- define "chart.validateValues.frontend.rootUrl" -}}
+{{- if and .Values.frontend.rootUrl (not (include "chart.validateValues.isUrl" .Values.frontend.rootUrl)) -}}
+values: frontend.rootUrl
+  `rootUrl` should be a valid URL.
+{{- end -}}
+{{- end -}}
 
 {{- define "chart.validateValues.frontend.backendApiUrl" -}}
 {{- if empty .Values.frontend.backendApiUrl -}}
 values: frontend.backendApiUrl
   `backendApiUrl` is required and should be a non-empty string.
 {{- else -}}
-{{- if not (regexMatch "^(https?|wss?)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+(:[0-9]+)?(/.*)?$" .Values.frontend.backendApiUrl) -}}
+{{- if not (include "chart.validateValues.isUrl" .Values.frontend.backendApiUrl) -}}
 values: frontend.backendApiUrl
   `backendApiUrl` should be a valid URL.
 {{- end -}}
@@ -362,7 +383,7 @@ values: frontend.backendApiUrl
 values: frontend.authApiUrl
   `authApiUrl` is required and should be a non-empty string.
 {{- else -}}
-{{- if not (regexMatch "^(https?|wss?)://[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+(:[0-9]+)?(/.*)?$" .Values.frontend.authApiUrl) -}}
+{{- if not (include "chart.validateValues.isUrl" .Values.frontend.authApiUrl) -}}
 values: frontend.authApiUrl
   `authApiUrl` should be a valid URL.
 {{- end -}}
@@ -381,7 +402,10 @@ values: primaryProcessing.modelsCache.storageClassName
 
 {{/* AI Models validation. */}}
 {{- define "chart.validateValues.aiModels.registry" -}}
-{{- if not (contains .Values.aiModels.registry "aws_s3 azure_ml azure_storage gcp_bucket") -}}
+{{- if empty .Values.aiModels.registry -}}
+values: aiModels.registry
+  `registry` is required and should be one of the following values: aws_s3, azure_ml, azure_storage, gcp_bucket
+{{- else if not (has .Values.aiModels.registry (list "aws_s3" "azure_ml" "azure_storage" "gcp_bucket")) -}}
 values: aiModels.registry
   `registry` should be one of the following values: aws_s3, azure_ml, azure_storage, gcp_bucket
 {{- end -}}
@@ -400,7 +424,7 @@ values: aiModels.sync.source.clientSecret
 {{- end -}}
 
 {{- define "chart.validateValues.backend.multiTenancy" -}}
-{{- if not (contains .Values.backend.settings.multiTenancyMode "dynamic_schema static_schema") -}}
+{{- if not (has .Values.backend.settings.multiTenancyMode (list "dynamic_schema" "static_schema")) -}}
 values: backend.settings.multiTenancyMode
   `multiTenancyMode` should be one of the following values: dynamic_schema, static_schema
 {{- end -}}
@@ -416,7 +440,7 @@ values: backend.scheduler.replicaCount
 
 {{/* Interactions access control validation. */}}
 {{- define "chart.validateValues.interactionsAccessControl.mode" -}}
-{{- if not (contains .Values.interactionsAccessControl.openDetailsMode "disabled reason") -}}
+{{- if not (has .Values.interactionsAccessControl.openDetailsMode (list "disabled" "reason")) -}}
 values: interactionsAccessControl.mode
   `mode` should be one of the following values: disabled, reason
 {{- end -}}
@@ -450,8 +474,7 @@ values: clickhouse.replicas
 {{- if empty .Values.clickhouse.backups.remoteStorage  -}}
 values: clickhouse.backups.remoteStorage
   `remoteStorage` is required when backups is enabled, and should be a non-empty string
-{{- end -}}
-{{- if not (contains .Values.clickhouse.backups.remoteStorage "aws_s3 azure_storage gcp_bucket") -}}
+{{- else if not (has .Values.clickhouse.backups.remoteStorage (list "aws_s3" "azure_storage" "gcp_bucket")) -}}
 values: clickhouse.backups.remoteStorage
   `remoteStorage` should be one of the following values: aws_s3, azure_storage, gcp_bucket
 {{- end -}}

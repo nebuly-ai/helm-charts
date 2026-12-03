@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.112.2](https://img.shields.io/badge/Version-1.112.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.112.3](https://img.shields.io/badge/Version-1.112.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -323,6 +323,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.scheduler.readinessProbe.httpGet.port | string | `"http"` |  |
 | backend.scheduler.readinessProbe.initialDelaySeconds | int | `10` |  |
 | backend.scheduler.readinessProbe.periodSeconds | int | `10` |  |
+| backend.scheduler.replicaCount | int | `1` | Number of scheduler replicas. Must be 0 or 1. |
 | backend.scheduler.resources.limits.memory | string | `"2048Mi"` |  |
 | backend.scheduler.resources.requests.cpu | string | `"50m"` |  |
 | backend.securityContext.allowPrivilegeEscalation | bool | `false` |  |

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.112.3
+
+### Fixes
+* Values validation now checks allowed values exactly. Before, partial or empty values passed (for example `aiModels.registry: azure` or `kafka.saslMechanism: SHA`). Affects `aiModels.registry`, `kafka.saslMechanism`, `backend.settings.multiTenancyMode`, `interactionsAccessControl.openDetailsMode` and `clickhouse.backups.remoteStorage`.
+* `auth.loginModes` is now parsed as a comma-separated list: unknown modes are rejected, and at least one mode is required.
+* URL values (`frontend.backendApiUrl`, `frontend.authApiUrl`, `openAi.endpoint`) now accept hosts without a dot, such as in-cluster service names. `frontend.rootUrl` is validated when set.
+
+### Breaking changes
+* `aiModels.registry` is now required. Installs that left it empty will fail validation on upgrade: set it to one of `aws_s3`, `azure_ml`, `azure_storage`, `gcp_bucket`.
+* Installs whose values contain one of the invalid values above will fail validation on upgrade until fixed.
+
 ## v1.92.13
 
 ### Features

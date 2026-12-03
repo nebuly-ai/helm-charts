@@ -20,3 +20,8 @@ openAi:
   tier1ModelDeployment: tier1
   tier2ModelDeployment: tier2
   tier3ModelDeployment: tier3
+
+aiModels:
+  registry: aws_s3
+  aws:
+    bucketName: models-example
