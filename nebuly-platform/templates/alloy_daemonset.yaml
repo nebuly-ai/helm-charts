@@ -1,0 +1,86 @@
+{{- if include "alloy.enabled" . }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "alloy.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "alloy.labels" . | nindent 4 }}
+  annotations:
+    {{- include "nebuly-platform.annotations" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "alloy.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "alloy.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "alloy.config" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "alloy.fullname" . }}
+      tolerations:
+        - key: "kubernetes.azure.com/scalesetpriority"
+          operator: "Equal"
+          value: "spot"
+          effect: "NoSchedule"
+        {{- with .Values.primaryProcessing.tolerations }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.clickhouse.tolerations }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: alloy
+          image: "{{ .Values.telemetry.alloy.image.repository }}:{{ .Values.telemetry.alloy.image.tag }}"
+          imagePullPolicy: {{ .Values.telemetry.alloy.image.pullPolicy }}
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --storage.path=/var/lib/alloy/data
+            - --server.http.listen-addr=0.0.0.0:12345
+          env:
+            # Used to discover only the pods of this node.
+            - name: HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            {{- include "alloy.telemetryEnv" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 12345
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+          {{- with .Values.telemetry.alloy.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/alloy
+            - name: data
+              mountPath: /var/lib/alloy/data
+            - name: logs
+              mountPath: /var/log
+              readOnly: true
+            - name: varlibdockercontainers
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "alloy.fullname" . }}-config
+        # Read positions, kept across container restarts.
+        - name: data
+          emptyDir: {}
+        - name: logs
+          hostPath:
+            path: /var/log
+        - name: varlibdockercontainers
+          hostPath:
+            path: /var/lib/docker/containers
+{{- end }}

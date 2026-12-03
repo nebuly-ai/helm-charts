@@ -424,27 +424,6 @@ loginModes is a comma-separated string. env.js needs a JSON array of trimmed val
 
 {{/*
 *********************************************************************
-* Promtail
-*********************************************************************
-*/}}
-{{- define "promtail.labels" -}}
-{{- include "nebuly-platform.selectorLabels" . }}
-app.kubernetes.io/component: promtail
-{{- end }}
-
-{{- define "promtail.selectorLabels" -}}
-{{- include "nebuly-platform.selectorLabels" . }}
-app.kubernetes.io/component: promtail
-{{- end }}
-
-{{- define "promtail.fullname" -}}
-{{- printf "%s-%s" .Release.Name "promtail" | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-
-
-{{/*
-*********************************************************************
 * Feature Flags
 *********************************************************************
 */}}

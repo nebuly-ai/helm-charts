@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.115.0
+
+### Features
+* Grafana Alloy replaces Promtail, which reached end of life on March 2, 2026, as the log collector. It runs on every node, collects the same logs with the same labels, and sends them to the same destinations. New values: `telemetry.alloy.enabled`, `telemetry.alloy.sendLogs`, `telemetry.alloy.image` and `telemetry.alloy.resources`.
+* The telemetry credentials used to send logs to Nebuly are now read from the telemetry secret (`telemetry.existingSecret` or the one the chart creates) instead of being written in plain text in the collector ConfigMap. Sending logs to Nebuly now also works with `telemetry.existingSecret`.
+* The log collector is only deployed when its logs have a destination: `loki.enabled` or `telemetry.alloy.sendLogs`.
+* The log collector ClusterRole now only grants read access to pods. It no longer needs nodes and services.
+
+### Deprecations
+* `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are deprecated but still honored when set: the collector is disabled if either `telemetry.promtail.enabled` or `telemetry.alloy.enabled` is false, and logs are sent to Nebuly if either `sendLogs` is true. Move them to `telemetry.alloy.*`. `telemetry.promtail.image` is no longer used: set `telemetry.alloy.image` instead.
+
 ## v1.114.0
 
 ### Features
