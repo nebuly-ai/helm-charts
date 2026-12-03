@@ -18,6 +18,7 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 5. **Bootstrap charts**: if a bootstrap chart's version changes, update its range in `nebuly-platform/Chart.yaml` and run `helm dependency update nebuly-platform`.
 6. **CHANGELOG**: only if the change is notable (see Changelog).
 7. **Terraform modules**: if the change renames, removes or rejects a value, changes a default, or bumps a subchart, check the values templates of the Terraform modules (see Terraform modules) and tell the user which ones need to change.
+8. **Cluster test**: test the change on a throwaway minikube cluster before opening the PR (see Cluster tests).
 
 ## Versioning
 
@@ -91,6 +92,20 @@ helm template t nebuly-platform -f nebuly-platform/ci/test-values.yaml
 ```
 
 If a new validation rule makes that file fail, add the new required value to it with an `example.com` style placeholder. Add `--set` flags to turn on the feature you changed (for example `kafka.external=true`, `clickhouse.enabled=true`, `loki.enabled=true`, `bootstrap-aws.enabled=true`) and check the resources it renders.
+
+### Cluster tests
+
+Lint, unit tests and kubeconform do not catch everything: an image that can no longer be pulled, an immutable field that blocks an upgrade, a rollout that hangs, or a change that breaks what the product reads (for example the labels the backend log export queries in Loki). So always test the change on a throwaway minikube cluster.
+
+If `minikube` is not installed, do not skip the test: ask the user to install it (`brew install minikube`, Docker must be running) and wait.
+
+- **Never touch the user's clusters.** The current kube context can be production. Give the test cluster its own kubeconfig file in the scratchpad, and set `KUBECONFIG` to it in every command: `KUBECONFIG=<scratchpad>/kubeconfig minikube start -p <name> --driver=docker`. Check afterwards that the default context has not changed.
+- **Test the upgrade, not only a fresh install.** Install what `main` renders (from a `git worktree` of `origin/main`), write some data, apply the branch, and check that the workloads become ready and the data is still there. Then test a fresh install of the branch too.
+- **Install only what the change touches.** The whole chart needs external services. Install the affected subchart with the chart's values (`yq '.loki' values.yaml`), or apply the affected templates with `helm template -s`, plus test pods that stand in for the platform.
+- **Run the same queries the product runs.** Read the calling code in the other repositories (for example `nebuly-backend`) and repeat its requests, rather than only checking that pods are running.
+- **Clean up.** Delete the profile with `minikube delete -p <name>` and remove the worktrees.
+
+Report in the PR what was tested and what was not.
 
 ## Releases
 
