@@ -1725,16 +1725,27 @@ loki:
       # -- Docker image repository
       repository: grafana/loki
       # -- Overrides the image tag whose default is the chart's appVersion
-      tag: 3.6.5
+      tag: 3.7.11
       # -- Docker image pull policy
       pullPolicy: IfNotPresent
     commonConfig:
       replication_factor: 1
+    # -- Where Loki stores chunks and indexes. The default, `filesystem`, keeps them on the
+    # persistent volume of the single Loki replica (`loki.singleBinary.persistence`) and needs
+    # no object storage. To use object storage (AWS S3, GCS, Azure Blob or any S3-compatible
+    # endpoint), set `type` and its settings as documented in the Loki chart, and set
+    # `object_store` in `loki.loki.schemaConfig` to the same type.
+    # @default -- filesystem storage on the Loki persistent volume
+    storage:
+      type: filesystem
+      filesystem:
+        chunks_directory: /var/loki/chunks
+        rules_directory: /var/loki/rules
     schemaConfig:
       configs:
         - from: "2024-04-01"
           store: tsdb
-          object_store: s3
+          object_store: filesystem
           schema: v13
           index:
             prefix: loki_index_
@@ -1756,24 +1767,10 @@ loki:
       retention_delete_worker_count: 150
       delete_request_store: filesystem
 
-  minio:
-    enabled: true
-    podLabels:
-      app.kubernetes.io/part-of: "nebuly-platform"
-    resources:
-      requests:
-        cpu: 50m
-        memory: 256Mi
-      limits:
-        cpu: 500m
-        memory: 512Mi
-    persistence:
-      size: 10Gi
-      storageClass:
-        
-  deploymentMode: SingleBinary
+  deploymentMode: Monolithic
 
   singleBinary:
+    # -- Number of Loki replicas. Must stay 1 with `filesystem` storage.
     replicas: 1
     resources:
       requests:
@@ -1783,6 +1780,10 @@ loki:
         cpu: 500m
         memory: 2048Mi
     persistence:
+      # -- Size of the Loki volume, which holds the logs with `filesystem` storage.
+      # Changing it on an existing install requires recreating the StatefulSet:
+      # see `loki.singleBinary.statefulSetRecreateJob` in the Loki chart.
+      size: 10Gi
       storageClass:
 
   lokiCanary:
@@ -1834,8 +1835,6 @@ loki:
   compactor:
     replicas: 0
   indexGateway:
-    replicas: 0
-  bloomCompactor:
     replicas: 0
   bloomGateway:
     replicas: 0
