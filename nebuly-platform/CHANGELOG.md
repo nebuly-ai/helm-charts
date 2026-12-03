@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.112.3
+## v1.113.0
 
 ### Fixes
 * Values validation now checks allowed values exactly. Before, partial or empty values passed (for example `aiModels.registry: azure` or `kafka.saslMechanism: SHA`). Affects `aiModels.registry`, `kafka.saslMechanism`, `backend.settings.multiTenancyMode`, `interactionsAccessControl.openDetailsMode` and `clickhouse.backups.remoteStorage`.

@@ -22,7 +22,7 @@ backend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-backend
     pullPolicy: IfNotPresent
-    tag: "v1.132.3"
+    tag: "v1.133.2"
 
   settings:
     multiTenancyMode: "dynamic_schema"
@@ -214,7 +214,7 @@ frontend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-frontend
     pullPolicy: IfNotPresent
-    tag: "v2.16.5"
+    tag: "v2.17.4"
 
   v2:
     # -- If true, also deploy the legacy v1 frontend.
@@ -225,7 +225,7 @@ frontend:
     image:
       repository: ghcr.io/nebuly-ai/nebuly-frontend
       pullPolicy: IfNotPresent
-      tag: "v1.84.7"
+      tag: "v1.84.8"
   podAnnotations: { }
   podLabels: { }
 
@@ -309,7 +309,7 @@ eventIngestion:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-event-ingestion
     pullPolicy: IfNotPresent
-    tag: "v1.19.3"
+    tag: "v1.19.4"
 
   podAnnotations: { }
   podLabels: { }
@@ -444,7 +444,7 @@ ingestionWorker:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-ingestion-worker
     pullPolicy: IfNotPresent
-    tag: v1.112.0
+    tag: v1.115.9
 
   podAnnotations: { }
   podLabels: { }
@@ -757,7 +757,7 @@ primaryProcessing:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
-    tag: v1.112.0
+    tag: v1.115.9
 
   # -- Settings of the PVC used to cache AI models.
   modelsCache:
@@ -1246,7 +1246,7 @@ auth:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-tenant-registry
     pullPolicy: IfNotPresent
-    tag: "v1.28.5"
+    tag: "v1.29.1"
 
   podAnnotations: { }
   podLabels: { }
@@ -2051,7 +2051,7 @@ mcpServer:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-mcp-server
     pullPolicy: IfNotPresent
-    tag: "v0.6.6"
+    tag: "v0.7.1"
 
   # -- Service of the MCP server deployment.
   service:
@@ -2189,7 +2189,7 @@ slackBot:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-slack-bot
     pullPolicy: IfNotPresent
-    tag: "v1.0.3"
+    tag: "v1.0.6"
   service:
     type: ClusterIP
     port: 80
