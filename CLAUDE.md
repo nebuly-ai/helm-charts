@@ -17,6 +17,7 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 4. **Docs**: run `make doc` in the chart directory and commit the regenerated `README.md`. CI fails if it is out of date. Edit `README.md.gotmpl`, never `README.md` directly.
 5. **Bootstrap charts**: if a bootstrap chart's version changes, update its range in `nebuly-platform/Chart.yaml` and run `helm dependency update nebuly-platform`.
 6. **CHANGELOG**: only if the change is notable (see Changelog).
+7. **Terraform modules**: if the change renames, removes or rejects a value, changes a default, or bumps a subchart, check the values templates of the Terraform modules (see Terraform modules) and tell the user which ones need to change.
 
 ## Versioning
 
@@ -36,6 +37,16 @@ Image update rules:
   ```
 
   If the command fails because of authentication rather than a missing tag, ask the user to log in (`docker login ghcr.io`) instead of skipping the check.
+
+## Terraform modules
+
+Three public Terraform modules generate the `nebuly-platform` values file that customers install with. They pin no chart version, so each new chart release applies to the values they generate:
+
+- [terraform-aws-nebuly-platform](https://github.com/nebuly-ai/terraform-aws-nebuly-platform)
+- [terraform-azurerm-nebuly-platform](https://github.com/nebuly-ai/terraform-azurerm-nebuly-platform)
+- [terraform-google-nebuly-platform](https://github.com/nebuly-ai/terraform-google-nebuly-platform)
+
+The values come from `templates/helm-values.tpl.yaml` in each repo. Read it on the latest `origin/main`, not a local checkout, which may be behind. Look for values the change renames or removes, and for subchart keys a new subchart schema rejects. To check a module, extract the affected block, replace the `${...}` placeholders with `example.com` style values, and render it on top of `ci/test-values.yaml` with `helm template`. List the modules that need changes, and the exact lines, in the chart PR and to the user.
 
 ## Changelog
 
