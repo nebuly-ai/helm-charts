@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.114.0
+
+### Features
+* Loki now stores logs on its own persistent volume (`loki.loki.storage.type: filesystem`) instead of the bundled MinIO, which is no longer maintained and whose image can no longer be pulled. Loki needs no object storage by default. To use object storage instead (AWS S3, GCS, Azure Blob or any S3-compatible endpoint), set `loki.loki.storage` and the `object_store` of `loki.loki.schemaConfig` as documented in the [Loki chart](https://github.com/grafana-community/helm-charts/tree/main/charts/loki).
+* The Loki dependency moved from `grafana/loki` 6.53 to the community chart `grafana-community/loki` 21.6, and the default Loki image from 3.6.5 to 3.7.11. The `grafana/loki` chart now targets Grafana Enterprise Logs only.
+
+### Breaking changes
+These apply only if `loki.enabled` is true (the default).
+* The `loki.minio` values were removed, together with MinIO. The Loki chart rejects unknown keys, so an upgrade fails with `additional properties 'minio' not allowed` until you remove any `loki.minio` (and `loki.bloomCompactor`) settings from your values.
+* Logs that Loki already moved to MinIO are not readable after the upgrade. Loki keeps logs for 15 days, so this only affects older entries in the admin log export. Logs not yet moved (still in the Loki write-ahead log) are kept.
+* `loki.deploymentMode` is now `Monolithic`, the new name of `SingleBinary`. With filesystem storage `loki.singleBinary.replicas` must stay 1. For more replicas, configure object storage first.
+* For a custom `loki.singleBinary.persistence.size`, see the `statefulSetRecreateJob` notes in the Loki chart: the size of an existing volume cannot change in place.
+
+Upgrade steps:
+1. Remove `loki.minio` and `loki.bloomCompactor` from your values, if present.
+2. Upgrade the chart.
+3. Delete the leftover MinIO volumes: `kubectl delete pvc -n <namespace> export-0-<release>-minio-0 export-1-<release>-minio-0`.
+
 ## v1.113.0
 
 ### Fixes

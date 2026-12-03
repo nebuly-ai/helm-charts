@@ -1,0 +1,67 @@
+suite: loki
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - charts/loki/templates/config.yaml
+  - charts/loki/templates/monolithic/workload.yaml
+  - charts/loki/templates/validate.yaml
+tests:
+  - it: stores logs on the Loki volume by default
+    template: charts/loki/templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "filesystem:\\n\\s+chunks_directory: /var/loki/chunks\\n\\s+rules_directory: /var/loki/rules"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "object_store: filesystem"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "(?i)minio|s3:"
+
+  - it: runs a single Loki replica with a 10Gi volume
+    template: charts/loki/templates/monolithic/workload.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.volumeClaimTemplates[0].metadata.name
+          value: storage
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.resources.requests.storage
+          value: 10Gi
+
+  - it: uses an S3-compatible object store when configured
+    template: charts/loki/templates/config.yaml
+    set:
+      loki.loki.storage.type: s3
+      loki.loki.storage.bucketNames.chunks: loki-chunks
+      loki.loki.storage.bucketNames.ruler: loki-ruler
+      loki.loki.storage.s3.endpoint: s3.example.com
+      loki.loki.storage.s3.s3ForcePathStyle: true
+      loki.loki.schemaConfig.configs[0].object_store: s3
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "endpoint: s3.example.com"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "bucketnames: loki-chunks"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "object_store: s3"
+
+  - it: refuses more than one replica with filesystem storage
+    template: charts/loki/templates/validate.yaml
+    set:
+      loki.singleBinary.replicas: 2
+    asserts:
+      - failedTemplate:
+          errorPattern: "Cannot run more than 1 Monolithic replica without an object storage backend"
