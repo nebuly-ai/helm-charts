@@ -26,6 +26,17 @@ Public repo of Helm charts used by customers to install Nebuly Platform. Anythin
 
 Microservice images live in `nebuly-platform/values.yaml` as `<component>.image.tag` (backend, frontend, frontend v2, event-ingestion, ingestion-worker, models-sync, inference, monitoring, tenant-registry, mcp-server, remote-access, slack-bot). An image update means: change the tag(s), bump `Chart.yaml`, then run `make doc`.
 
+Image update rules:
+
+- **Ingestion worker and inference always share the same tag.** `ingestionWorker.image.tag` and `primaryProcessing.image.tag` (the `nebuly-inference` image, also used by full-processing) must always be equal: when one changes, change the other to the same version, even if only one was requested.
+- **Every new tag must exist on GHCR before committing.** Check each changed image, and stop and report any tag that is not found instead of committing it:
+
+  ```bash
+  docker manifest inspect ghcr.io/nebuly-ai/<image>:<tag> > /dev/null && echo found
+  ```
+
+  If the command fails because of authentication rather than a missing tag, ask the user to log in (`docker login ghcr.io`) instead of skipping the check.
+
 ## Changelog
 
 `nebuly-platform/CHANGELOG.md` records only notable changes to the **Helm chart structure**: new or removed values, new components, changed defaults, migrations and breaking changes. Do not record microservice image bumps. Breaking changes go under a `### Breaking changes` heading with upgrade steps (see the v1.79.0 Kafka KRaft entry).
