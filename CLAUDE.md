@@ -47,11 +47,25 @@ Customers upgrade in place, so renaming or removing a value, or changing a defau
 
 ## Verifying changes
 
+Each chart has the same `make` targets, run from the chart directory. CI (`.github/workflows/ci.yaml`) runs them for every changed chart on PRs and on `main`:
+
 ```bash
-helm lint nebuly-platform
-helm lint bootstrap-aws bootstrap-azure bootstrap-gcp   # if touched
-cd nebuly-platform && make doc && git diff --stat       # README must be committed
+make lint        # helm lint --strict with each ci/*-values.yaml
+make unit-test   # helm-unittest suites in tests/ (needs the helm-unittest plugin)
+make validate    # helm template with each ci/*-values.yaml, piped to kubeconform
+make test        # all three
+make doc && git diff --stat   # README must be committed
 ```
+
+Install the tools with `helm plugin install https://github.com/helm-unittest/helm-unittest.git --verify=false` (drop `--verify=false` on Helm 3) and `brew install kubeconform`.
+
+### Unit tests
+
+- Tests live in `<chart>/tests/*_test.yaml` and use [helm-unittest](https://github.com/helm-unittest/helm-unittest). `tests/` and `ci/` are excluded from the package by `.helmignore`.
+- `nebuly-platform` suites use `ci/minimal-values.yaml` as base values. Name a suite after the component it covers (`backend_deployment_test.yaml`).
+- Every change to a template or to `_validation.tpl` comes with tests: one for each new branch (on and off), and a failing plus a passing case for each validation rule in `tests/validation_test.yaml`.
+- Do not assert on microservice image tags or use snapshot tests: tags change with every image update.
+- Add a values file to `ci/` when a feature needs a whole new configuration (for example external Kafka): lint and kubeconform run on every file there.
 
 `helm template` on the default values fails validation on purpose. Render with the placeholder values in `nebuly-platform/ci/test-values.yaml` (excluded from the package by `.helmignore`):
 
@@ -63,7 +77,7 @@ If a new validation rule makes that file fail, add the new required value to it 
 
 ## Releases
 
-Pushing a tag `nebuly-platform-vX.Y.Z` (matching the `Chart.yaml` version) triggers a release. CI then publishes to all three registries. Never create or push tags, and never run `make helm-push`, unless explicitly asked.
+Pushing a tag `<chart>-vX.Y.Z` (for example `nebuly-platform-vX.Y.Z`, matching the `Chart.yaml` version) triggers `.github/workflows/release.yaml`. It runs `make test` for that chart, then publishes to Docker Hub and GHCR, and to GAR for `nebuly-platform` and `bootstrap-gcp`. Never create or push tags, and never run `make helm-push`, unless explicitly asked.
 
 ## Do not commit
 

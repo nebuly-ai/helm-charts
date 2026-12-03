@@ -1,0 +1,54 @@
+name: Set up chart tools
+description: Install Helm and, optionally, the helm-unittest plugin, kubeconform and Go (for helm-docs).
+
+inputs:
+  helm-version:
+    description: Helm version.
+    default: v4.3.2
+  helm-unittest-version:
+    description: helm-unittest plugin version. Empty to skip.
+    default: v1.3.0
+  kubeconform-version:
+    description: kubeconform version. Empty to skip.
+    default: v0.8.0
+  go:
+    description: If "true", install Go so that `make doc` can build helm-docs.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Helm
+      uses: Azure/setup-helm@v5
+      with:
+        version: ${{ inputs.helm-version }}
+
+    - name: Install helm-unittest
+      if: inputs.helm-unittest-version != ''
+      shell: bash
+      env:
+        VERSION: ${{ inputs.helm-unittest-version }}
+      run: |
+        # Helm 4 cannot verify plugins installed from a git repository.
+        verify_flag=""
+        if helm version --short | grep -q '^v4'; then verify_flag="--verify=false"; fi
+        helm plugin install https://github.com/helm-unittest/helm-unittest.git --version "$VERSION" $verify_flag
+        helm unittest --help > /dev/null
+
+    - name: Install kubeconform
+      if: inputs.kubeconform-version != ''
+      shell: bash
+      env:
+        VERSION: ${{ inputs.kubeconform-version }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/bin"
+        curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${VERSION}/kubeconform-linux-amd64.tar.gz" \
+          | tar -xz -C "$RUNNER_TEMP/bin" kubeconform
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+    - name: Set up Go
+      if: inputs.go == 'true'
+      uses: actions/setup-go@v7
+      with:
+        go-version: stable
+        cache: false
