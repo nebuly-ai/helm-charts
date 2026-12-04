@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.114.1
+
+### Features
+* New `extraObjects` value: a list of extra Kubernetes objects deployed with the release, for resources the chart does not template (for example an `HTTPRoute`, an `ExternalSecret`, a `PodDisruptionBudget` or a GKE `ComputeClass`). Each item is a map or a string, rendered as a template.
+* The ClickHouse user passwords are no longer written in plain text in the backend, ingestion and backup workloads or in the `ClickHouseInstallation`. The chart stores them in its ClickHouse secret, the workloads read them with `secretKeyRef`, and the `ClickHouseInstallation` references the secret (`valueFrom.secretKeyRef`). The operator passes the passwords to ClickHouse as env vars, so they no longer appear in the operator ConfigMaps either, and ClickHouse waits for the secret instead of starting without it.
+* New `clickhouse.auth.existingSecret` value (`name`, `nebulyUserPasswordKey`, `backupsUserPasswordKey`) to read the ClickHouse user passwords from an existing secret, for example one synced by External Secrets. `clickhouse.auth.nebulyUser.password` and `clickhouse.auth.backupsUser.password` are then not used.
+* The initial admin user password (`auth.adminUserPassword`) is stored in the auth-service secret and read with `secretKeyRef`, instead of being written in plain text in the Deployment. New `auth.existingSecret.adminUserPasswordKey` value to read it from the `auth.existingSecret` secret instead.
+
+No upgrade steps are needed: the passwords keep the values they have today. The upgrade restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
+
 ## v1.114.0
 
 ### Features

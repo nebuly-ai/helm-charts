@@ -379,6 +379,60 @@ tests:
                 name: nebuly-backend
                 key: openai-api-key
 
+  - it: does not configure ClickHouse unless it is enabled
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_ENABLED
+            value: "true"
+          any: true
+
+  - it: reads the ClickHouse password from the ClickHouse secret by default
+    set:
+      clickhouse.enabled: true
+      clickhouse.auth.nebulyUser.password: ch-pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_USER
+            value: nebulyadmin
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: nebuly-user-password
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: CLICKHOUSE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: nebuly-user-password
+      - notMatchRegexRaw:
+          pattern: ch-pw
+
+  - it: reads the ClickHouse password from an existing secret
+    set:
+      clickhouse.enabled: true
+      clickhouse.auth.existingSecret:
+        name: "{{ .Release.Name }}-ch-credentials"
+        nebulyUserPasswordKey: nebuly
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CLICKHOUSE_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-ch-credentials
+                key: nebuly
+
   - it: reads database and OpenAI credentials from existing secrets
     set:
       analyticDatabase.existingSecret:

@@ -112,7 +112,30 @@ tests:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: BACKUP_PASSWORD
-            value: bkp-pw
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: backups-user-password
+      - notMatchRegexRaw:
+          pattern: bkp-pw
+
+  - it: backup cronjob reads the backups user password from an existing secret
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.auth.existingSecret:
+        name: ch-credentials
+        backupsUserPasswordKey: backups
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: ch-credentials
+                key: backups
 
   - it: backup cronjob uses the clickhouse image with the backup pull policy
     template: ch-backup_cronjob.yaml
@@ -193,6 +216,14 @@ tests:
           content:
             name: CLICKHOUSE_DATA_RESTORE_SERVICES
             value: chi-nebuly-clickhouse-default-0-0
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: BACKUP_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-clickhouse
+                key: backups-user-password
 
   - it: restores the schema on a single replica
     template: ch-backup_restore_cronjob.yaml

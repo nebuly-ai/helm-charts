@@ -47,8 +47,7 @@ spec:
                   value: {{ .Values.clickhouse.backups.fullBackupWeekday | quote }}
                 - name: BACKUP_USER
                   value: {{ .Values.clickhouse.auth.backupsUser.username | quote }}
-                - name: BACKUP_PASSWORD
-                  value: {{ .Values.clickhouse.auth.backupsUser.password | quote }}
+                {{- include "clickhouse.backupsUserPasswordEnv" (dict "root" . "name" "BACKUP_PASSWORD") | nindent 16 }}
               volumeMounts:
                 - name: clickhouse-backup-cron
                   mountPath: /bin/create-backup.sh

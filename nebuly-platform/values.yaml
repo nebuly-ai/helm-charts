@@ -4,6 +4,14 @@ namespaceOverride: ""
 # -- Extra annotations that will be added to all resources.
 annotations: { }
 
+# -- Extra Kubernetes objects to deploy with the release, for resources the chart does not
+# template itself (for example an HTTPRoute, an ExternalSecret, a PodDisruptionBudget or a
+# GKE ComputeClass). Each item is either a map or a string, and both are rendered as
+# templates, so they can reference values and helpers, for example
+# `{{ include "nebuly-platform.namespace" . }}`. Objects without a namespace are created in
+# the namespace of the release, like every other namespaced object of the chart.
+extraObjects: [ ]
+
 # -- The name of the service account used by the platform services.
 serviceAccount:
   name: "default"
@@ -1172,7 +1180,8 @@ auth:
   adminUserEnabled: false
   # -- The username of the initial admin user.
   adminUserUsername: "admin@nebuly.ai"
-  # -- The password of the initial admin user.
+  # -- The password of the initial admin user. To be provided only when not using an
+  # existing secret (see auth.existingSecret.adminUserPasswordKey value below).
   adminUserPassword: "admin"
   # -- The available login modes. Value must be string with the login mode specified
   # as a comma-separated list. Possible values are: `password`, `microsoft`, `okta`,
@@ -1248,6 +1257,9 @@ auth:
     postgresUserKey: ""
     postgresPasswordKey: ""
     jwtSigningKey: ""
+    # -- Key of the existing secret holding the password of the initial admin user. If empty,
+    # the password is read from the secret created by the chart (auth.adminUserPassword).
+    adminUserPasswordKey: ""
 
   fullnameOverride: ""
 
@@ -1554,14 +1566,28 @@ clickhouse:
   tolerations: [ ]
 
   auth:
-    # -- Credentials of the user used by Nebuly to access the ClickHouse database.
+    # -- Credentials of the user used by Nebuly to access the ClickHouse database. The password
+    # is to be provided only when not using an existing secret (see
+    # clickhouse.auth.existingSecret value below).
     nebulyUser:
       username: "nebulyadmin"
       password: "nebuly"
-    # -- Credentials of the user used to create backups.
+    # -- Credentials of the user used to create backups. The password is to be provided only when
+    # not using an existing secret (see clickhouse.auth.existingSecret value below).
     backupsUser:
       username: "backups"
       password: "nebuly"
+    # -- Use an existing secret, in the namespace of the release, for the passwords of the
+    # ClickHouse users. The passwords are then never written in the values, in the manifests
+    # or in the ClickHouseInstallation.
+    # @default -- -
+    existingSecret:
+      # -- Name of the secret. Can be templated.
+      name: ""
+      # -- Key of the password of the Nebuly user. Defaults to `nebuly-user-password`.
+      nebulyUserPasswordKey: ""
+      # -- Key of the password of the backups user. Defaults to `backups-user-password`.
+      backupsUserPasswordKey: ""
 
   # -- Backups configuration.
   backups:

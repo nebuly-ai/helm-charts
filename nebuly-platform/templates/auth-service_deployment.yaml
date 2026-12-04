@@ -111,9 +111,17 @@ spec:
             - name: "ADMIN_USER_ENABLED"
               value: {{ .Values.auth.adminUserEnabled  | quote }}
             - name: "ADMIN_USER_USERNAME"
-              value: {{ .Values.auth.adminUserUsername }}
+              value: {{ .Values.auth.adminUserUsername | quote }}
             - name: "ADMIN_USER_PASSWORD"
-              value: {{ .Values.auth.adminUserPassword }}
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.auth.existingSecret.adminUserPasswordKey }}
+                  name: {{ (tpl .Values.auth.existingSecret.name . ) | default (include "authService.fullname" .) }}
+                  key: {{ .Values.auth.existingSecret.adminUserPasswordKey }}
+                  {{- else }}
+                  name: {{ include "authService.fullname" . }}
+                  key: admin-user-password
+                  {{- end }}
             {{ if .Values.auth.microsoft.enabled }}
             # Microsoft OAuth
             - name: "OAUTH_PROVIDER"

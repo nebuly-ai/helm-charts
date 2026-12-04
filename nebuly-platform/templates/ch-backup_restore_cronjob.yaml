@@ -52,8 +52,7 @@ spec:
                   value: chi-{{ include "clickhouse.fullname" $ }}-default-0-0
                 - name: BACKUP_USER
                   value: {{ .Values.clickhouse.auth.backupsUser.username | quote }}
-                - name: BACKUP_PASSWORD
-                  value: {{ .Values.clickhouse.auth.backupsUser.password | quote }}
+                {{- include "clickhouse.backupsUserPasswordEnv" (dict "root" . "name" "BACKUP_PASSWORD") | nindent 16 }}
                 - name: BACKUP_NAME
                   value: {{ .Values.clickhouse.backups.restore.backupName | quote }}
               volumeMounts:

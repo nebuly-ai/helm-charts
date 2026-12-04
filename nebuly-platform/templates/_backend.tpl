@@ -193,7 +193,10 @@
 - name: CLICKHOUSE_USER
   value: {{ .Values.clickhouse.auth.nebulyUser.username | quote }}
 - name: CLICKHOUSE_PASSWORD
-  value: {{ .Values.clickhouse.auth.nebulyUser.password | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "clickhouse.authSecretName" . }}
+      key: {{ include "clickhouse.nebulyUserPasswordKey" . }}
 - name: CLICKHOUSE_INGESTION_BATCH_SIZE
   value: {{ .Values.clickhouse.ingestionBatchSize | quote }}
 {{- end }}

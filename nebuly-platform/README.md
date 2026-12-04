@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.0](https://img.shields.io/badge/Version-1.114.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.1](https://img.shields.io/badge/Version-1.114.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -216,12 +216,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | annotations | object | `{}` | Extra annotations that will be added to all resources. |
 | auth.addMembersEnabled | bool | `true` | If True, enable the admin panel for inviting new members to the platform. |
 | auth.adminUserEnabled | bool | `false` | If true, an initial admin user with username/password login will be created. |
-| auth.adminUserPassword | string | `"admin"` | The password of the initial admin user. |
+| auth.adminUserPassword | string | `"admin"` | The password of the initial admin user. To be provided only when not using an existing secret (see auth.existingSecret.adminUserPasswordKey value below). |
 | auth.adminUserUsername | string | `"admin@nebuly.ai"` | The username of the initial admin user. |
 | auth.affinity | object | `{}` |  |
 | auth.corsAllowOrigins | list | `[]` | If provided, add a CORS middleware to the auth service with the specified origins.  If empty, the CORS middleware will be disabled, and it will be assumed that CORS headers and settings are managed by the Ingress controller. |
 | auth.enableAuditLogging | bool | `false` | If true, enable audit logging. |
 | auth.existingSecret | object | - | Use an existing secret for the database authentication. |
+| auth.existingSecret.adminUserPasswordKey | string | `""` | Key of the existing secret holding the password of the initial admin user. If empty, the password is read from the secret created by the chart (auth.adminUserPassword). |
 | auth.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | auth.fullnameOverride | string | `""` |  |
 | auth.google | object | `{"clientId":"","clientSecret":"","enabled":false,"existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"redirectUri":"","roleMapping":""}` | Google authentication configuration. Used when `auth.loginModes` contains "google". |
@@ -355,8 +356,12 @@ The command removes all the Kubernetes components associated with the chart and 
 | bootstrap-gcp | object | `{"enabled":false}` | If True, install the Chart `nebuly-ai/bootstrap-gcp`, which installs all the dependencies required for installing nebuly-platform on an GKE cluster on Google Cloud Platform. |
 | clickhouse.active | bool | `true` | Flag to roll out clickhouse progressively on existing postgres installations (first deploy clickhouse, then enable it on backend) |
 | clickhouse.affinity | object | `{}` |  |
-| clickhouse.auth.backupsUser | object | `{"password":"nebuly","username":"backups"}` | Credentials of the user used to create backups. |
-| clickhouse.auth.nebulyUser | object | `{"password":"nebuly","username":"nebulyadmin"}` | Credentials of the user used by Nebuly to access the ClickHouse database. |
+| clickhouse.auth.backupsUser | object | `{"password":"nebuly","username":"backups"}` | Credentials of the user used to create backups. The password is to be provided only when not using an existing secret (see clickhouse.auth.existingSecret value below). |
+| clickhouse.auth.existingSecret | object | - | Use an existing secret, in the namespace of the release, for the passwords of the ClickHouse users. The passwords are then never written in the values, in the manifests or in the ClickHouseInstallation. |
+| clickhouse.auth.existingSecret.backupsUserPasswordKey | string | `""` | Key of the password of the backups user. Defaults to `backups-user-password`. |
+| clickhouse.auth.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
+| clickhouse.auth.existingSecret.nebulyUserPasswordKey | string | `""` | Key of the password of the Nebuly user. Defaults to `nebuly-user-password`. |
+| clickhouse.auth.nebulyUser | object | `{"password":"nebuly","username":"nebulyadmin"}` | Credentials of the user used by Nebuly to access the ClickHouse database. The password is to be provided only when not using an existing secret (see clickhouse.auth.existingSecret value below). |
 | clickhouse.backups | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""},"region":""},"azure":{"existingSecret":{"name":"","storageAccountKeyKey":""},"storageAccountKey":"","storageAccountName":"","storageContainerName":""},"enabled":false,"fullBackupWeekday":7,"gcp":{"bucketName":"","projectName":""},"image":{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"},"numToKeepLocal":4,"numToKeepRemote":120,"remoteStorage":"","restore":{"backupName":"","enabled":false},"schedule":"0 */4 * * *"}` | Backups configuration. |
 | clickhouse.backups.aws | object | - | Config of the AWS Bucket used for storing backups remotely. |
 | clickhouse.backups.aws.bucketName | string | `""` | The name of the AWS S3 bucket. |
@@ -443,6 +448,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | eventIngestion.tolerations | list | `[]` |  |
 | eventIngestion.volumeMounts | list | `[]` |  |
 | eventIngestion.volumes | list | `[]` |  |
+| extraObjects | list | `[]` | Extra Kubernetes objects to deploy with the release, for resources the chart does not template itself (for example an HTTPRoute, an ExternalSecret, a PodDisruptionBudget or a GKE ComputeClass). Each item is either a map or a string, and both are rendered as templates, so they can reference values and helpers, for example `{{ include "nebuly-platform.namespace" . }}`. Objects without a namespace are created in the namespace of the release, like every other namespaced object of the chart. |
 | frontend.affinity | object | `{}` |  |
 | frontend.authApiUrl | string | `""` | The URL of the API used for authentication (login, SSO, etc.). |
 | frontend.backendApiUrl | string | `""` | The URL of the Backend API to which Frontend will make requests. |
