@@ -66,6 +66,13 @@ spec:
             clickhouse.backup/scrape: "true"
             clickhouse.backup/port: "7171"
             clickhouse.backup/path: "/metrics"
+            {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.clickhouse.podAnnotations) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.clickhouse.podLabels) }}
+          labels:
+            {{- . | nindent 12 }}
+          {{- end }}
         spec:
           serviceAccountName: {{ .Values.serviceAccount.name }}
           {{- with .Values.clickhouse.tolerations }}

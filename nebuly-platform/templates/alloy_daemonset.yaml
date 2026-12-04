@@ -16,8 +16,14 @@ spec:
     metadata:
       labels:
         {{- include "alloy.selectorLabels" . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.telemetry.alloy.podLabels) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       annotations:
         checksum/config: {{ include "alloy.config" . | sha256sum }}
+        {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.telemetry.alloy.podAnnotations) }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "alloy.fullname" . }}
       tolerations:

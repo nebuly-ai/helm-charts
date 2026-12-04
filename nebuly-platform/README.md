@@ -306,11 +306,14 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.ingress.hosts[0].paths[0].pathType | string | `"ImplementationSpecific"` |  |
 | backend.ingress.tls | list | `[]` |  |
 | backend.interactionsDetailsAccessControlRoles | list | `["viewer","member","admin"]` | If interactionsDetailsAccessControlEnabled is true, the roles that are not allowed to access the interactions details. |
+| backend.livenessProbe | object | `{"httpGet":{"path":"/healthz","port":"http"},"initialDelaySeconds":30,"periodSeconds":15}` | Liveness probe of the backend. |
 | backend.nodeSelector | object | `{}` |  |
+| backend.openapiEnabled | bool | `false` | If true, the backend serves its OpenAPI schema and interactive docs. |
 | backend.podAnnotations | object | `{}` |  |
 | backend.podLabels | object | `{}` |  |
 | backend.podSecurityContext.runAsNonRoot | bool | `true` |  |
 | backend.processingJobsRbac.enabled | bool | `true` | If true, create a namespace Role and RoleBinding so the backend ServiceAccount can list, create, and delete Jobs, read CronJobs, and get, list, and delete Pods. When serviceAccount is already defined, that account is used. Otherwise the chart creates a dedicated account. The backend and scheduler use this account only when this is enabled. Does not grant update, patch, pods/exec, pods/log, cluster-scoped access, or permission to delete CronJobs. |
+| backend.readinessProbe | object | `{"httpGet":{"path":"/readyz","port":"http"},"initialDelaySeconds":30,"periodSeconds":10}` | Readiness probe of the backend. |
 | backend.replicaCount | int | `1` |  |
 | backend.resources.limits.memory | string | `"1024Mi"` |  |
 | backend.resources.requests.cpu | string | `"50m"` |  |
@@ -348,6 +351,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.settings.scriptProjectIds | list | `[]` | A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects. |
 | backend.settings.taxonomyRoleConfig | string | `"nebuly:admin"` | Minimum taxonomy role, formatted as `<tenant>:<role>;<tenant>:<role>`. The role is the lowest privilege allowed; more-privileged roles are also allowed. |
 | backend.settings.userAnonymizationKey | string | `""` | The key used to anonymize user identifiers. It must be a 32-character hexadecimal string. |
+| backend.startupProbe | object | `{"failureThreshold":36,"httpGet":{"path":"/healthz","port":"http"},"periodSeconds":10}` | Startup probe of the backend. Liveness and readiness checks only start once it succeeds, so a slow start (migrations, model loading) does not get the pod killed. The default allows up to 6 minutes. Set it to null to disable it. |
 | backend.tolerations | list | `[]` |  |
 | backend.volumeMounts | list | `[]` |  |
 | backend.volumes | list | `[]` |  |
@@ -362,7 +366,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.auth.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | clickhouse.auth.existingSecret.nebulyUserPasswordKey | string | `""` | Key of the password of the Nebuly user. Defaults to `nebuly-user-password`. |
 | clickhouse.auth.nebulyUser | object | `{"password":"nebuly","username":"nebulyadmin"}` | Credentials of the user used by Nebuly to access the ClickHouse database. The password is to be provided only when not using an existing secret (see clickhouse.auth.existingSecret value below). |
-| clickhouse.backups | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""},"region":""},"azure":{"existingSecret":{"name":"","storageAccountKeyKey":""},"storageAccountKey":"","storageAccountName":"","storageContainerName":""},"enabled":false,"fullBackupWeekday":7,"gcp":{"bucketName":"","projectName":""},"image":{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"},"numToKeepLocal":4,"numToKeepRemote":120,"remoteStorage":"","restore":{"backupName":"","enabled":false},"schedule":"0 */4 * * *"}` | Backups configuration. |
+| clickhouse.backups | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""},"region":""},"azure":{"existingSecret":{"name":"","storageAccountKeyKey":""},"storageAccountKey":"","storageAccountName":"","storageContainerName":""},"cronJob":{"concurrencyPolicy":"","failedJobsHistoryLimit":null,"successfulJobsHistoryLimit":null,"ttlSecondsAfterFinished":null},"enabled":false,"fullBackupWeekday":7,"gcp":{"bucketName":"","projectName":""},"image":{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"},"numToKeepLocal":4,"numToKeepRemote":120,"podAnnotations":{},"podLabels":{},"remoteStorage":"","restore":{"backupName":"","enabled":false},"schedule":"0 */4 * * *"}` | Backups configuration. |
 | clickhouse.backups.aws | object | - | Config of the AWS Bucket used for storing backups remotely. |
 | clickhouse.backups.aws.bucketName | string | `""` | The name of the AWS S3 bucket. |
 | clickhouse.backups.aws.endpointUrl | string | `""` | the bucket name. Example: "https://my-domain.com:9444" |
@@ -378,6 +382,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.backups.azure.storageAccountKey | string | `""` | The storage account key. |
 | clickhouse.backups.azure.storageAccountName | string | `""` | The name of the Azure Storage account. |
 | clickhouse.backups.azure.storageContainerName | string | `""` | The name of the Azure Storage container. |
+| clickhouse.backups.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | clickhouse.backups.enabled | bool | `false` | If True, enable the backups of the ClickHouse database. |
 | clickhouse.backups.gcp | object | - | Config of the GCP Storage used for storing backups remotely. |
 | clickhouse.backups.gcp.bucketName | string | `""` | The name of the GCP bucket. |
@@ -385,6 +390,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.backups.image | object | `{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"}` | The settings of the Docker image used to run the backup job. |
 | clickhouse.backups.numToKeepLocal | int | `4` | Number of backups to keep locally. Default: keep last day (e.g. last 4 backups). |
 | clickhouse.backups.numToKeepRemote | int | `120` | Number of backups to keep on the remote cloud storage. Default: keep last 30 days (e.g. last 120 backups). |
+| clickhouse.backups.podAnnotations | object | `{}` | Extra annotations of the backup and restore jobs pods, merged with the global `podAnnotations`. |
+| clickhouse.backups.podLabels | object | `{}` | Extra labels of the backup and restore jobs pods, merged with the global `podLabels`. |
 | clickhouse.backups.remoteStorage | string | `""` | The kind of storage used to store backups. Possible values are: "aws_s3", "gcp_bucket", "azure_storage". |
 | clickhouse.backups.restore.backupName | string | `""` | The name of the backup to restore. If not provided, the latest backup will be restored. |
 | clickhouse.backups.restore.enabled | bool | `false` | If True, enable the backup restore cronjob. The cronjob is configured to never run, so it must be manually triggered. |
@@ -398,6 +405,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.keeper.affinity | object | `{}` |  |
 | clickhouse.keeper.enabled | bool | `false` |  |
 | clickhouse.keeper.image | object | `{"pullPolicy":"IfNotPresent","repository":"clickhouse/clickhouse-keeper","tag":"26.8.36"}` | The ClickHouse Keeper version to use (Docker image tag). |
+| clickhouse.keeper.podAnnotations | object | `{}` | Extra annotations of the ClickHouse Keeper pods, merged with the global `podAnnotations`. |
+| clickhouse.keeper.podLabels | object | `{}` | Extra labels of the ClickHouse Keeper pods, merged with the global `podLabels`. |
 | clickhouse.keeper.replicas | int | `1` |  |
 | clickhouse.keeper.resources.limits.memory | string | `"4Gi"` |  |
 | clickhouse.keeper.storage | object | `{"size":"32Gi","storageClassName":"default"}` | Storage configuration of the ClickHouse Keeper instances. |
@@ -406,6 +415,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.keeper.volumes | list | `[]` | Additional volumes on the ClickHouse Keeper pods. |
 | clickhouse.logLevel | string | `"information"` | ClickHouse server log level. |
 | clickhouse.maxServerMemoryUsageToRamRatio | string | `"0.8"` | Fraction of RAM ClickHouse is allowed to use. |
+| clickhouse.podAnnotations | object | `{}` | Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`. |
+| clickhouse.podLabels | object | `{}` | Extra labels of the ClickHouse server pods, merged with the global `podLabels`. |
 | clickhouse.replicas | int | `1` | The number of ClickHouse replicas. |
 | clickhouse.resources.limits.memory | string | `"13Gi"` |  |
 | clickhouse.resources.requests.memory | string | `"13Gi"` |  |
@@ -525,6 +536,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | ingestionWorker.image.pullPolicy | string | `"IfNotPresent"` |  |
 | ingestionWorker.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-ingestion-worker"` |  |
 | ingestionWorker.image.tag | string | `"v1.115.9"` |  |
+| ingestionWorker.livenessProbe | object | `{"exec":{"command":["python","app/health_check.py","60"]},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":10}` | Liveness probe of the ingestion worker. The health check takes about half a second, and longer on a busy node, so the timeout is above the 1s Kubernetes default. |
 | ingestionWorker.nodeSelector | object | `{}` |  |
 | ingestionWorker.numWorkersFeedbackActions | int | `10` | The number of workers (e.g. coroutines) used to process feedback actions. |
 | ingestionWorker.numWorkersInteractions | int | `10` | The number of workers (e.g. coroutines) used to process interactions. |
@@ -567,6 +579,11 @@ The command removes all the Kubernetes components associated with the chart and 
 | interactionsAccessControl.openDetailsMode | string | `"disabled"` | Possible values: "disabled", "reason". When set to "reason", the users that are allowed to access the interactions details will need to provide a reason for accessing them. |
 | interactionsAccessControl.openDetailsRoles | list | `["member","admin"]` | The roles that are subject to the open details mode when the access control is enabled.  If the openDetailsMode is set to "reason", the users with the specified roles will be able to access the interactions details only if they provide a reason.  If the openDetailsMode is set to "disabled", the users with the specified roles won't be able to access the interactions details. |
 | interactionsAccessControl.redactedRoles | list | `["viewer","member","admin"]` | The roles for which the input/output fields of the interactions are redacted when the access control is enabled. |
+| jobDefaults | object | - | Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid` (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups). |
+| jobDefaults.concurrencyPolicy | string | `""` | `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace. |
+| jobDefaults.failedJobsHistoryLimit | string | `nil` | Number of failed finished Jobs to keep per CronJob. |
+| jobDefaults.successfulJobsHistoryLimit | string | `nil` | Number of successful finished Jobs to keep per CronJob. |
+| jobDefaults.ttlSecondsAfterFinished | string | `nil` | Seconds after which a finished Job and its pods are deleted. Applies to the Jobs created by the CronJobs and to the hook Jobs of the chart. |
 | kafka.affinity | object | `{}` |  |
 | kafka.bootstrapServers | string | `""` | [external] Comma separated list of Kafka brokers. |
 | kafka.config."replica.selector.class" | string | `"org.apache.kafka.common.replica.RackAwareReplicaSelector"` |  |
@@ -586,6 +603,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | kafka.kraft | string | `"enabled"` | It can be: enabled, disabled, migration, rollback. See https://strimzi.io/docs/operators/latest/deploying#proc-deploy-migrate-kraft-str |
 | kafka.krb5Config | string | `""` | [external] Used only when saslMechanism is set to "GSSAPI". The Keberos configuration file used for SASL GSSAPI authentication. |
 | kafka.nameOverride | string | `""` | with the provided value. |
+| kafka.podAnnotations | object | `{}` | Extra annotations of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podAnnotations`. |
+| kafka.podLabels | object | `{}` | Extra labels of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podLabels`. |
 | kafka.rack.topologyKey | string | `"topology.kubernetes.io/zone"` |  |
 | kafka.replicas | int | `3` | The number of Kafka brokers in the cluster. |
 | kafka.resources.limits.memory | string | `"2048Mi"` |  |
@@ -652,6 +671,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | mcpServer.service | object | `{"port":80,"type":"ClusterIP"}` | Service of the MCP server deployment. |
 | mcpServer.tolerations | list | `[]` |  |
 | monitoring | object | - | Settings related to the Monitoring CronJob. |
+| monitoring.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | monitoring.customerName | string | `""` | The name of the customer displayed in the monitoring alerts. |
 | monitoring.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | monitoring.excludeJobs | string | `""` | Comma-separated list of job names to be excluded from monitoring. |
@@ -670,10 +690,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | openAi.tier1ModelDeployment | string | `""` | Model deployment for complex tasks (tier 1). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
 | openAi.tier2ModelDeployment | string | `""` | Model deployment for medium-complexity tasks (tier 2). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
 | openAi.tier3ModelDeployment | string | `""` | Model deployment for easy tasks (tier 3). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
+| podAnnotations | object | `{}` | Extra annotations added to every pod of the chart. Each component's own `podAnnotations` are merged on top and win on a conflict. Subcharts are not covered, as for `podLabels`. |
+| podLabels | object | `{}` | Extra labels added to every pod of the chart. Each component's own `podLabels` are merged on top and win on a conflict. Subcharts (Loki, the Strimzi and ClickHouse operators, the OpenTelemetry collector) are not covered: set their own values instead. |
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
+| primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | primaryProcessing.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | primaryProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
 | primaryProcessing.modelsCache | object | `{"enabled":false,"size":"128Gi","storageClassName":""}` | Settings of the PVC used to cache AI models. |
@@ -684,6 +707,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | redis.auth | object | `{"password":"nebuly"}` | Password for the Redis instance. |
 | redis.enabled | bool | `true` | If True, deploy a Redis instance together with the platform services. |
 | redis.image | object | `{"pullPolicy":"IfNotPresent","repository":"redis","tag":"8.6.0-trixie"}` | The Redis image to use for the deployment. |
+| redis.podAnnotations | object | `{}` | Extra annotations of the Redis pods, merged with the global `podAnnotations`. |
+| redis.podLabels | object | `{}` | Extra labels of the Redis pods, merged with the global `podLabels`. |
 | redis.resources | object | `{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}` | Resources of the Redis deployment. |
 | redis.service | object | `{"port":6379}` | Service port of the Redis deployment. |
 | remoteAccess.apiEndpoint | string | `"https://remote-access.nebuly.com"` | The API endpoint used by the remote access agent to connect to the Nebuly support system. |
@@ -749,6 +774,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | telemetry.alloy.image.pullPolicy | string | `"IfNotPresent"` | Alloy image pull policy. |
 | telemetry.alloy.image.repository | string | `"docker.io/grafana/alloy"` | Alloy image repository. |
 | telemetry.alloy.image.tag | string | `"v1.22.0"` | Alloy image tag. |
+| telemetry.alloy.podAnnotations | object | `{}` | Extra annotations of the Alloy pods, merged with the global `podAnnotations`. |
+| telemetry.alloy.podLabels | object | `{}` | Extra labels of the Alloy pods, merged with the global `podLabels`. |
 | telemetry.alloy.resources | object | `{}` | Resources of the Alloy container. |
 | telemetry.alloy.sendLogs | bool | `false` | If True, also send the collected logs to Nebuly, with the telemetry credentials. |
 | telemetry.apiKey | string | `""` | The API key used to authenticate with the telemetry service. To be provided only when not using an existing secret (see telemetry.existingSecret value below). |

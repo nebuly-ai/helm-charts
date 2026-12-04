@@ -14,17 +14,20 @@ metadata:
     "helm.sh/hook-weight": "-3"
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
+  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   backoffLimit: 0
   template:
     metadata:
-      {{- with .Values.aiModels.sync.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.aiModels.sync.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "modelsSync.labels" . | nindent 8 }}
-        {{- with .Values.aiModels.sync.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.aiModels.sync.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}

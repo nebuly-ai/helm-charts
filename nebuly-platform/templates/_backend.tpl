@@ -174,7 +174,7 @@
 - name: DEVELOPMENT_MODE
   value: "false"
 - name: OPENAPI_URL_ENABLED
-  value: "false"
+  value: {{ .Values.backend.openapiEnabled | toString | quote }}
 {{- if .Values.backend.rootPath }}
 - name: ROOT_PATH
   value: "{{ .Values.backend.rootPath }}"

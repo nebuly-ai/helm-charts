@@ -1,0 +1,250 @@
+suite: pod labels and annotations
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_deployment.yaml
+  - frontend_deployment.yaml
+  - frontend_v2_deployment.yaml
+  - frontend_configmap.yaml
+  - redis_deployment.yaml
+  - alloy_daemonset.yaml
+  - alloy_configmap.yaml
+  - primary-process-all_cronjob.yaml
+  - generate-db-events_cronjob.yaml
+  - ch-backup_cronjob.yaml
+  - post-upgrade_refresh-ro-tables.yaml
+  - ch_installation.yaml
+  - ch_keeper.yaml
+  - kafka-cluster_main.yaml
+  - kafka-cluster_broker_nodepool.yaml
+  - kafka-cluster_controller_nodepool.yaml
+tests:
+  - it: adds the global pod labels and annotations to a Deployment, component values winning
+    template: backend_deployment.yaml
+    set:
+      podLabels: {env: global, team: data}
+      podAnnotations: {example.com/a: global}
+      backend.podLabels: {env: backend}
+      backend.podAnnotations: {example.com/b: backend}
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.env
+          value: backend
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: data
+      - equal:
+          path: spec.template.metadata.annotations
+          value:
+            example.com/a: global
+            example.com/b: backend
+
+  - it: adds no pod annotations to a Deployment by default
+    template: backend_deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations
+
+  - it: keeps the frontend config checksum next to the pod annotations
+    set:
+      podAnnotations: {example.com/a: global}
+      frontend.podAnnotations: {example.com/b: frontend}
+    asserts:
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - equal:
+          path: spec.template.metadata.annotations["example.com/a"]
+          value: global
+      - equal:
+          path: spec.template.metadata.annotations["example.com/b"]
+          value: frontend
+    templates:
+      - frontend_deployment.yaml
+      - frontend_v2_deployment.yaml
+
+  - it: tags the Redis pods
+    template: redis_deployment.yaml
+    set:
+      podLabels: {env: global}
+      redis.podLabels: {service: redis}
+      redis.podAnnotations: {example.com/b: redis}
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.env
+          value: global
+      - equal:
+          path: spec.template.metadata.labels.service
+          value: redis
+      - equal:
+          path: spec.template.metadata.annotations["example.com/b"]
+          value: redis
+
+  - it: tags the Alloy pods and keeps the config checksum
+    template: alloy_daemonset.yaml
+    set:
+      loki.enabled: true
+      podLabels: {env: global}
+      telemetry.alloy.podAnnotations: {example.com/b: alloy}
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.env
+          value: global
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - equal:
+          path: spec.template.metadata.annotations["example.com/b"]
+          value: alloy
+
+  - it: tags the pods of a CronJob
+    template: primary-process-all_cronjob.yaml
+    set:
+      podLabels: {env: global}
+      primaryProcessing.podLabels: {service: enrichment}
+      podAnnotations: {example.com/a: global}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.env
+          value: global
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.service
+          value: enrichment
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/a"]
+          value: global
+
+  - it: adds the backend pod labels to the generate-db-events pods
+    template: generate-db-events_cronjob.yaml
+    set:
+      ingestion.generateDbEvents.enabled: true
+      ingestion.generateDbEvents.kafkaTopic: topic
+      backend.podLabels: {service: backend}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.service
+          value: backend
+
+  - it: tags the ClickHouse backup pods
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      podLabels: {env: global}
+      clickhouse.backups.podLabels: {service: backups}
+      clickhouse.backups.podAnnotations: {example.com/b: backups}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.env
+          value: global
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels.service
+          value: backups
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/b"]
+          value: backups
+
+  - it: tags the post-upgrade hook pods with the global values
+    template: post-upgrade_refresh-ro-tables.yaml
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      podLabels: {env: global}
+      podAnnotations: {example.com/a: global}
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.env
+          value: global
+      - equal:
+          path: spec.template.metadata.annotations["example.com/a"]
+          value: global
+
+  - it: tags the ClickHouse server pods and keeps the scrape annotations
+    template: ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      podLabels: {env: global}
+      clickhouse.podLabels: {service: clickhouse}
+      clickhouse.podAnnotations: {example.com/b: clickhouse}
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.labels
+          value:
+            env: global
+            service: clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.annotations["example.com/b"]
+          value: clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].metadata.annotations["prometheus.io/scrape"]
+          value: "true"
+
+  - it: adds no labels to the ClickHouse server pods by default
+    template: ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - notExists:
+          path: spec.templates.podTemplates[0].metadata.labels
+
+  - it: tags the ClickHouse Keeper pods
+    template: ch_keeper.yaml
+    set:
+      clickhouse.keeper.enabled: true
+      podLabels: {env: global}
+      clickhouse.keeper.podAnnotations: {example.com/b: keeper}
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].metadata
+          value:
+            labels:
+              env: global
+            annotations:
+              example.com/b: keeper
+
+  - it: adds no metadata to the ClickHouse Keeper pods by default
+    template: ch_keeper.yaml
+    set:
+      clickhouse.keeper.enabled: true
+    asserts:
+      - notExists:
+          path: spec.templates.podTemplates[0].metadata
+
+  - it: tags the Kafka broker and controller pods
+    set:
+      podLabels: {env: global}
+      kafka.podLabels: {service: kafka}
+      kafka.podAnnotations: {example.com/b: kafka}
+    asserts:
+      - equal:
+          path: spec.template.pod.metadata
+          value:
+            labels:
+              env: global
+              service: kafka
+            annotations:
+              example.com/b: kafka
+    templates:
+      - kafka-cluster_broker_nodepool.yaml
+      - kafka-cluster_controller_nodepool.yaml
+
+  - it: tags the Kafka entity operator pods
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.podLabels: {service: kafka}
+    asserts:
+      - equal:
+          path: spec.entityOperator.template.pod.metadata.labels.service
+          value: kafka
+
+  - it: adds no metadata to the Kafka pods by default
+    asserts:
+      - notExists:
+          path: spec.template.pod.metadata
+        template: kafka-cluster_broker_nodepool.yaml
+      - notExists:
+          path: spec.entityOperator.template
+        template: kafka-cluster_main.yaml

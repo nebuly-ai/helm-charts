@@ -8,7 +8,19 @@
 * New `clickhouse.auth.existingSecret` value (`name`, `nebulyUserPasswordKey`, `backupsUserPasswordKey`) to read the ClickHouse user passwords from an existing secret, for example one synced by External Secrets. `clickhouse.auth.nebulyUser.password` and `clickhouse.auth.backupsUser.password` are then not used.
 * The initial admin user password (`auth.adminUserPassword`) is stored in the auth-service secret and read with `secretKeyRef`, instead of being written in plain text in the Deployment. New `auth.existingSecret.adminUserPasswordKey` value to read it from the `auth.existingSecret` secret instead.
 
-No upgrade steps are needed: the passwords keep the values they have today. The upgrade restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
+* New `podLabels` and `podAnnotations` values, added to every pod of the chart. Each component's own `podLabels` and `podAnnotations` are merged on top and win on a conflict. The pods that had none now have their own: `clickhouse`, `clickhouse.keeper`, `clickhouse.backups`, `kafka` (brokers, controllers and entity operator), `redis` and `telemetry.alloy`. The generate-db-events CronJob now also gets `backend.podLabels`, like its annotations. Subcharts (Loki, the operators, the OpenTelemetry collector) keep their own values.
+* New `jobDefaults` value (`concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit`, `ttlSecondsAfterFinished`) for every CronJob, and `ttlSecondsAfterFinished` for the hook Jobs. The scheduled CronJobs can override them with `primaryProcessing.cronJob`, `monitoring.cronJob` and `clickhouse.backups.cronJob`. Nothing is set by default, and the ClickHouse backup, restore and system log cleanup CronJobs keep `concurrencyPolicy: Forbid` unless their own value says otherwise.
+* New `backend.openapiEnabled` value (default `false`) to serve the backend OpenAPI schema and docs.
+* The backend and ingestion worker probes are now values: `backend.startupProbe`, `backend.livenessProbe`, `backend.readinessProbe` and `ingestionWorker.livenessProbe`. To replace a probe handler (for example `httpGet` with `exec`), set the default handler to `null`.
+
+### Fixes
+* `frontend.podAnnotations` rendered at the wrong indentation, which produced invalid frontend Deployments.
+
+### Changed defaults
+* The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
+* The ingestion worker liveness probe has a 10s timeout instead of the 1s Kubernetes default. Its health check takes about half a second, and longer on a busy node, which caused restarts.
+
+The upgrade rolls out the backend and ingestion worker Deployments because of the probe changes. No upgrade steps are needed: the passwords keep the values they have today. The upgrade restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
 
 ## v1.114.0
 

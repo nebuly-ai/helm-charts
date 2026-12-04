@@ -12,6 +12,31 @@ annotations: { }
 # the namespace of the release, like every other namespaced object of the chart.
 extraObjects: [ ]
 
+# -- Extra labels added to every pod of the chart. Each component's own `podLabels` are merged
+# on top and win on a conflict. Subcharts (Loki, the Strimzi and ClickHouse operators, the
+# OpenTelemetry collector) are not covered: set their own values instead.
+podLabels: { }
+
+# -- Extra annotations added to every pod of the chart. Each component's own `podAnnotations`
+# are merged on top and win on a conflict. Subcharts are not covered, as for `podLabels`.
+podAnnotations: { }
+
+# -- Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the
+# Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid`
+# (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can
+# override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups).
+# @default -- -
+jobDefaults:
+  # -- `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace.
+  concurrencyPolicy: ""
+  # -- Number of successful finished Jobs to keep per CronJob.
+  successfulJobsHistoryLimit: null
+  # -- Number of failed finished Jobs to keep per CronJob.
+  failedJobsHistoryLimit: null
+  # -- Seconds after which a finished Job and its pods are deleted. Applies to the Jobs
+  # created by the CronJobs and to the hook Jobs of the chart.
+  ttlSecondsAfterFinished: null
+
 # -- The name of the service account used by the platform services.
 serviceAccount:
   name: "default"
@@ -65,6 +90,33 @@ backend:
     interactionRepartitionCutoverEnabled: true
     # -- ClickHouse only. Free-disk headroom required while repartitioning interaction data, as a multiple of the data size.
     interactionRepartitionDiskHeadroomFactor: 1.3
+
+  # -- If true, the backend serves its OpenAPI schema and interactive docs.
+  openapiEnabled: false
+
+  # -- Startup probe of the backend. Liveness and readiness checks only start once it
+  # succeeds, so a slow start (migrations, model loading) does not get the pod killed.
+  # The default allows up to 6 minutes. Set it to null to disable it.
+  startupProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 10
+    failureThreshold: 36
+  # -- Liveness probe of the backend.
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+  # -- Readiness probe of the backend.
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
 
   podAnnotations: { }
   podLabels: { }
@@ -454,6 +506,18 @@ ingestionWorker:
     pullPolicy: IfNotPresent
     tag: v1.115.9
 
+  # -- Liveness probe of the ingestion worker. The health check takes about half a second,
+  # and longer on a busy node, so the timeout is above the 1s Kubernetes default.
+  livenessProbe:
+    exec:
+      command:
+        - python
+        - app/health_check.py
+        - "60" # max allowed stale seconds
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 10
+
   podAnnotations: { }
   podLabels: { }
 
@@ -752,6 +816,15 @@ fullProcessing:
 primaryProcessing:
   # -- The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule.
   schedule: "0 23 * * *" # Every day at 11:00 PM
+  # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+  # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+  # Empty or null values are not set.
+  # @default -- -
+  cronJob:
+    concurrencyPolicy: ""
+    successfulJobsHistoryLimit: null
+    failedJobsHistoryLimit: null
+    ttlSecondsAfterFinished: null
   # -- The timezone of the CronJob.
   # If not provided, the default timezone of the Kubernetes cluster will be used.
   timezone: ""
@@ -831,6 +904,15 @@ monitoring:
   enabled: false
   # -- The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule.
   schedule: "0 22 * * *" # Every day at 10:00 PM
+  # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+  # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+  # Empty or null values are not set.
+  # @default -- -
+  cronJob:
+    concurrencyPolicy: ""
+    successfulJobsHistoryLimit: null
+    failedJobsHistoryLimit: null
+    ttlSecondsAfterFinished: null
   # -- The timezone of the CronJob.
   # If not provided, the default timezone of the Kubernetes cluster will be used.
   timezone: ""
@@ -1001,6 +1083,10 @@ kafka:
   kraft: enabled
 
   affinity: { }
+  # -- Extra labels of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   # -- The storage class used for Kafka storage.
   # @default -- -
@@ -1173,6 +1259,10 @@ telemetry:
       pullPolicy: IfNotPresent
     # -- Resources of the Alloy container.
     resources: {}
+    # -- Extra labels of the Alloy pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the Alloy pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
 
 # @default -- -
 auth:
@@ -1564,6 +1654,10 @@ clickhouse:
 
   affinity: { }
   tolerations: [ ]
+  # -- Extra labels of the ClickHouse server pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   auth:
     # -- Credentials of the user used by Nebuly to access the ClickHouse database. The password
@@ -1619,6 +1713,20 @@ clickhouse:
     schedule: "0 */4 * * *"
     # The day of the week when the full backup is performed (1=Monday, 7=Sunday).
     fullBackupWeekday: 7
+
+    # -- Extra labels of the backup and restore jobs pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the backup and restore jobs pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
+    # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+    # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+    # Empty or null values are not set.
+    # @default -- -
+    cronJob:
+      concurrencyPolicy: ""
+      successfulJobsHistoryLimit: null
+      failedJobsHistoryLimit: null
+      ttlSecondsAfterFinished: null
 
     # -- Config of the Azure Storage used for storing backups remotely.
     # @default -- -
@@ -1692,6 +1800,10 @@ clickhouse:
 
     affinity: { }
     tolerations: [ ]
+    # -- Extra labels of the ClickHouse Keeper pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the ClickHouse Keeper pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
 
     # -- Additional volumes on the ClickHouse Keeper pods.
     volumes: [ ]
@@ -2058,6 +2170,11 @@ redis:
   # -- Password for the Redis instance.
   auth:
     password: "nebuly"
+
+  # -- Extra labels of the Redis pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the Redis pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   # -- Resources of the Redis deployment.
   resources:

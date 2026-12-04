@@ -134,6 +134,78 @@ tests:
             containerPort: 8080
             protocol: TCP
 
+  - it: gives the backend a startup probe of up to 6 minutes by default
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 36
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 15
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+
+  - it: takes the probes from the values
+    set:
+      backend.startupProbe.failureThreshold: 60
+      backend.livenessProbe.timeoutSeconds: 5
+      backend.readinessProbe: null
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 5
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: has no startup probe when it is set to null
+    set:
+      backend.startupProbe: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+
+  - it: disables the OpenAPI schema by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAPI_URL_ENABLED
+            value: "false"
+
+  - it: enables the OpenAPI schema on the app and the migrations init container
+    set:
+      backend.openapiEnabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAPI_URL_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: OPENAPI_URL_ENABLED
+            value: "true"
+
   - it: applies pod and container security contexts
     asserts:
       - equal:

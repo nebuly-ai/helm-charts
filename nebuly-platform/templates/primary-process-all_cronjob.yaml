@@ -13,23 +13,29 @@ spec:
   {{- if .Values.primaryProcessing.timezone }}
   timeZone: {{ .Values.primaryProcessing.timezone | quote }}
   {{- end }}
+  {{- with include "nebuly-platform.cronJobSettings" (dict "root" $ "job" .Values.primaryProcessing.cronJob "defaults" nil) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   jobTemplate:
     metadata:
       labels:
         {{- include "jobProcessAll.labels" . | nindent 10 }}
     spec:
+      {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" .Values.primaryProcessing.cronJob) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       backoffLimit: {{ .Values.primaryProcessing.backoffLimit }}
       activeDeadlineSeconds: {{ .Values.primaryProcessing.activeDeadlineSeconds }}
       template:
         metadata:
-          {{- with .Values.primaryProcessing.podAnnotations }}
+          {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.primaryProcessing.podAnnotations) }}
           annotations:
-            {{- toYaml . | nindent 14 }}
+            {{- . | nindent 14 }}
           {{- end }}
           labels:
             {{- include "jobProcessAll.labels" . | nindent 14 }}
-            {{- with .Values.primaryProcessing.podLabels }}
-            {{- toYaml . | nindent 14 }}
+            {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.primaryProcessing.podLabels) }}
+            {{- . | nindent 14 }}
             {{- end }}
         spec:
           hostIPC: {{ .Values.primaryProcessing.hostIPC }}

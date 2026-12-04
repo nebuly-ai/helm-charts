@@ -15,14 +15,14 @@ spec:
       {{- include "mcpServer.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.mcpServer.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.mcpServer.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "mcpServer.labels" . | nindent 8 }}
-        {{- with .Values.mcpServer.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.mcpServer.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
