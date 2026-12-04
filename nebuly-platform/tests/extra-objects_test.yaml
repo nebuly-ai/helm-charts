@@ -1,0 +1,79 @@
+suite: extra objects
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - extra-objects.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders each object given as a map, with templated fields
+    set:
+      extraObjects:
+        - apiVersion: policy/v1
+          kind: PodDisruptionBudget
+          metadata:
+            name: "{{ .Release.Name }}-backend"
+            namespace: '{{ include "nebuly-platform.namespace" . }}'
+          spec:
+            maxUnavailable: 1
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: extra
+          data:
+            key: value
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: PodDisruptionBudget
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: nebuly-backend
+        documentIndex: 0
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+        documentIndex: 0
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+        documentIndex: 0
+      - isKind:
+          of: ConfigMap
+        documentIndex: 1
+      - equal:
+          path: data.key
+          value: value
+        documentIndex: 1
+
+  - it: renders an object given as a string template
+    set:
+      clickhouse.replicas: 2
+      extraObjects:
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: {{ .Release.Name }}-extra
+          data:
+            replicas: {{ .Values.clickhouse.replicas | quote }}
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: nebuly-extra
+      - equal:
+          path: data.replicas
+          value: "2"

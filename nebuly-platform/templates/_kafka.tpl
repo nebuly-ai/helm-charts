@@ -79,3 +79,23 @@ SCRAM-SHA-512
   value: "/etc/kafka/ca.crt"
 {{- end }}
 {{- end -}}
+
+{{/*
+Pod metadata of the Strimzi pods (template.pod.metadata): the global podLabels and podAnnotations
+merged with kafka.podLabels and kafka.podAnnotations. Renders nothing when all are empty.
+*/}}
+{{- define "kafka.podMetadata" -}}
+{{- $podLabels := include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.kafka.podLabels) }}
+{{- $podAnnotations := include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.kafka.podAnnotations) }}
+{{- if or $podLabels $podAnnotations }}
+metadata:
+  {{- with $podLabels }}
+  labels:
+    {{- . | nindent 4 }}
+  {{- end }}
+  {{- with $podAnnotations }}
+  annotations:
+    {{- . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end -}}

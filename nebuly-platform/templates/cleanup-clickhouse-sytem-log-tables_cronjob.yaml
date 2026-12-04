@@ -11,23 +11,28 @@ metadata:
 spec:
   schedule: "0 0 30 2 *" # Never
   suspend: true
-  concurrencyPolicy: Forbid
+  {{- with include "nebuly-platform.cronJobSettings" (dict "root" $ "job" nil "defaults" (dict "concurrencyPolicy" "Forbid")) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   jobTemplate:
     metadata:
       labels:
         {{- include "backend.labels" . | nindent 8 }}
     spec:
+      {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" nil) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       backoffLimit: 1
       template:
         metadata:
-          {{- with .Values.backend.podAnnotations }}
+          {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.backend.podAnnotations) }}
           annotations:
-            {{- toYaml . | nindent 12 }}
+            {{- . | nindent 12 }}
           {{- end }}
           labels:
             {{- include "backend.labels" . | nindent 12 }}
-            {{- with .Values.backend.podLabels }}
-            {{- toYaml . | nindent 12 }}
+            {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.backend.podLabels) }}
+            {{- . | nindent 12 }}
             {{- end }}
         spec:
           serviceAccountName: {{ include "backend.serviceAccountName" . }}

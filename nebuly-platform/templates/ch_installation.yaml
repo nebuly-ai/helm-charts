@@ -17,10 +17,24 @@ spec:
           port: 2181
     {{- end }}
     users:
-      {{ printf "%s/password" .Values.clickhouse.auth.backupsUser.username }}: {{ .Values.clickhouse.auth.backupsUser.password}}
+      {{- /*
+      The operator passes the passwords to ClickHouse as env vars read from the secret, so they never
+      appear in this object or in the operator ConfigMaps, and ClickHouse does not start until the
+      secret exists. k8s_secret_password is not used on purpose: when the secret is missing the
+      operator falls back to the password "default" and keeps it after the secret is created.
+      */}}
+      {{ printf "%s/password" .Values.clickhouse.auth.backupsUser.username }}:
+        valueFrom:
+          secretKeyRef:
+            name: {{ include "clickhouse.authSecretName" . }}
+            key: {{ include "clickhouse.backupsUserPasswordKey" . }}
       {{ printf "%s/networks/ip" .Values.clickhouse.auth.backupsUser.username }}:
         - ::/0
-      {{ printf "%s/password" .Values.clickhouse.auth.nebulyUser.username}}: {{ .Values.clickhouse.auth.nebulyUser.password}}
+      {{ printf "%s/password" .Values.clickhouse.auth.nebulyUser.username }}:
+        valueFrom:
+          secretKeyRef:
+            name: {{ include "clickhouse.authSecretName" . }}
+            key: {{ include "clickhouse.nebulyUserPasswordKey" . }}
       {{ printf "%s/named_collection_control" .Values.clickhouse.auth.nebulyUser.username }}: 1
       {{ printf "%s/networks/ip" .Values.clickhouse.auth.nebulyUser.username }}:
         - ::/0
@@ -52,6 +66,13 @@ spec:
             clickhouse.backup/scrape: "true"
             clickhouse.backup/port: "7171"
             clickhouse.backup/path: "/metrics"
+            {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.clickhouse.podAnnotations) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.clickhouse.podLabels) }}
+          labels:
+            {{- . | nindent 12 }}
+          {{- end }}
         spec:
           serviceAccountName: {{ .Values.serviceAccount.name }}
           {{- with .Values.clickhouse.tolerations }}

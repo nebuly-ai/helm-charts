@@ -63,3 +63,25 @@ info
 - name: S3_PATH
   value: backup/shard-{shard}
 {{- end -}}
+
+{{/* Name of the secret holding the passwords of the ClickHouse users. */}}
+{{- define "clickhouse.authSecretName" -}}
+{{- (tpl .Values.clickhouse.auth.existingSecret.name .) | default (include "clickhouse.fullname" .) -}}
+{{- end -}}
+
+{{- define "clickhouse.nebulyUserPasswordKey" -}}
+{{- .Values.clickhouse.auth.existingSecret.nebulyUserPasswordKey | default "nebuly-user-password" -}}
+{{- end -}}
+
+{{- define "clickhouse.backupsUserPasswordKey" -}}
+{{- .Values.clickhouse.auth.existingSecret.backupsUserPasswordKey | default "backups-user-password" -}}
+{{- end -}}
+
+{{/* Env var with the password of the ClickHouse backups user. Takes the name of the variable. */}}
+{{- define "clickhouse.backupsUserPasswordEnv" -}}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "clickhouse.authSecretName" .root }}
+      key: {{ include "clickhouse.backupsUserPasswordKey" .root }}
+{{- end -}}

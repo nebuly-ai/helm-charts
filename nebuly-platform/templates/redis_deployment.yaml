@@ -15,8 +15,15 @@ spec:
       {{- include "redis.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.redis.podAnnotations) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
       labels:
         {{- include "redis.selectorLabels" . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.redis.podLabels) }}
+        {{- . | nindent 8 }}
+        {{- end }}
     spec:
       containers:
         - name: redis

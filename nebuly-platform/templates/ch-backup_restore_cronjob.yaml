@@ -11,19 +11,31 @@ metadata:
 spec:
   schedule: 0 0 30 2 * # Never
   suspend: true
-  concurrencyPolicy: "Forbid"
+  {{- with include "nebuly-platform.cronJobSettings" (dict "root" $ "job" nil "defaults" (dict "concurrencyPolicy" "Forbid")) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   jobTemplate:
     metadata:
       labels:
         {{- include "clickhouse.labels" . | nindent 8 }}
     spec:
+      {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" nil) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       backoffLimit: 1
       completions: 1
       parallelism: 1
       template:
         metadata:
+          {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.clickhouse.backups.podAnnotations) }}
+          annotations:
+            {{- . | nindent 12 }}
+          {{- end }}
           labels:
             {{- include "clickhouse.labels" . | nindent 12 }}
+            {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.clickhouse.backups.podLabels) }}
+            {{- . | nindent 12 }}
+            {{- end }}
         spec:
           restartPolicy: Never
           volumes:
@@ -52,8 +64,7 @@ spec:
                   value: chi-{{ include "clickhouse.fullname" $ }}-default-0-0
                 - name: BACKUP_USER
                   value: {{ .Values.clickhouse.auth.backupsUser.username | quote }}
-                - name: BACKUP_PASSWORD
-                  value: {{ .Values.clickhouse.auth.backupsUser.password | quote }}
+                {{- include "clickhouse.backupsUserPasswordEnv" (dict "root" . "name" "BACKUP_PASSWORD") | nindent 16 }}
                 - name: BACKUP_NAME
                   value: {{ .Values.clickhouse.backups.restore.backupName | quote }}
               volumeMounts:

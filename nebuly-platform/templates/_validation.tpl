@@ -42,6 +42,11 @@
 {{- end -}}
 {{/* Bootstrap charts */}}
 {{- $messages = append $messages (include "chart.validateValues.bootstrap" .) -}}
+{{/* Jobs */}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "jobDefaults" "settings" .Values.jobDefaults)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "primaryProcessing.cronJob" "settings" .Values.primaryProcessing.cronJob)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "monitoring.cronJob" "settings" .Values.monitoring.cronJob)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "clickhouse.backups.cronJob" "settings" .Values.clickhouse.backups.cronJob)) -}}
 {{/* Azure OpenAI */}}
 {{- $messages = append $messages (include "chart.validateValues.apiModelProvider" .) -}}
 {{- if .Values.openAi.enabled -}}
@@ -560,5 +565,31 @@ values: kafka.external / strimzi.enabled
 {{- if gt (len $enabled) 1 -}}
 values: {{ join ".enabled / " $enabled }}.enabled
   only one bootstrap chart can be enabled, but {{ join ", " $enabled }} are enabled
+{{- end -}}
+{{- end -}}
+
+
+{{/* Jobs: concurrencyPolicy is a CronJob policy, the other settings are non-negative integers. */}}
+{{- define "chart.validateValues.jobSettings" -}}
+{{- $settings := .settings | default dict -}}
+{{- $policy := toString ($settings.concurrencyPolicy | default "") -}}
+{{- if not (has $policy (list "" "Allow" "Forbid" "Replace")) }}
+values: {{ .path }}.concurrencyPolicy
+  `concurrencyPolicy` should be one of Allow, Forbid or Replace, or empty
+{{- end -}}
+{{- range $key := list "successfulJobsHistoryLimit" "failedJobsHistoryLimit" "ttlSecondsAfterFinished" -}}
+{{- $value := index $settings $key -}}
+{{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") -}}
+{{- $valid := false -}}
+{{- if kindIs "float64" $value -}}
+{{- $valid = and (ge $value 0.0) (eq $value (float64 (int64 $value))) -}}
+{{- else if or (kindIs "int" $value) (kindIs "int64" $value) -}}
+{{- $valid = ge (int64 $value) 0 -}}
+{{- end -}}
+{{- if not $valid }}
+values: {{ $.path }}.{{ $key }}
+  `{{ $key }}` should be a non-negative integer, or null
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
