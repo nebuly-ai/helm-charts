@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.0](https://img.shields.io/badge/Version-1.114.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.1](https://img.shields.io/badge/Version-1.114.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -336,6 +336,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.service.port | int | `80` |  |
 | backend.service.type | string | `"ClusterIP"` |  |
 | backend.settings.alembicTable | string | `""` | The name of the alembic table used to store the status of the backend migrations. If not provided, the default `alembic_version` table will be used. |
+| backend.settings.commonAlembicTable | string | `"alembic_version_common"` | The name of the alembic table used to store the status of the migrations of the `backend.settings.commonSchema` tables. It must differ from `backend.settings.alembicTable` and `ingestionWorker.settings.alembicTable`. |
+| backend.settings.commonSchema | string | `""` | The schema of the backend tables shared by every tenant (their names start with `nb_`). If not provided, the schema of the analytic database (`analyticDatabase.schema`) is used, so the database user needs no permission to create schemas. The backend creates the schema if it does not exist. |
 | backend.settings.enableAuditLogging | bool | `false` | If true, enable audit logging. |
 | backend.settings.enableSegments | bool | `false` | If true, enable the segments feature. |
 | backend.settings.enableUserAnonymization | bool | `false` | If true, enable the user anonymization feature. It masks user identifiers in the  database and API responses using the provided key. |
