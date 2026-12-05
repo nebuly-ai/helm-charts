@@ -29,6 +29,14 @@ backend:
     # -- The name of the alembic table used to store the status of the backend
     # migrations. If not provided, the default `alembic_version` table will be used.
     alembicTable: ""
+    # -- The schema of the backend tables shared by every tenant (their names start with `nb_`).
+    # If not provided, the schema of the analytic database (`analyticDatabase.schema`) is used, so the
+    # database user needs no permission to create schemas. The backend creates the schema if it does not exist.
+    commonSchema: ""
+    # -- The name of the alembic table used to store the status of the migrations of the
+    # `backend.settings.commonSchema` tables. It must differ from `backend.settings.alembicTable` and
+    # `ingestionWorker.settings.alembicTable`.
+    commonAlembicTable: "alembic_version_common"
 
     # -- If true, enable the user anonymization feature. It masks user identifiers in the 
     # database and API responses using the provided key.

@@ -535,6 +535,43 @@ tests:
             name: GOOGLE_CLOUD_LOCATION
             value: europe-west1
 
+  - it: puts the common tables in the analytic database schema by default
+    set:
+      analyticDatabase.schema: customer_analytics
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COMMON_SCHEMA_NAME
+            value: customer_analytics
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: COMMON_ALEMBIC_VERSION_TABLE
+            value: alembic_version_common
+      # The migrations init container creates them
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: COMMON_SCHEMA_NAME
+            value: customer_analytics
+
+  - it: sets the common schema and its alembic table when provided
+    set:
+      backend.settings.commonSchema: common
+      backend.settings.commonAlembicTable: alembic_common
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: COMMON_SCHEMA_NAME
+            value: common
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: COMMON_ALEMBIC_VERSION_TABLE
+            value: alembic_common
+
   - it: sets the alembic table only when provided
     set:
       backend.settings.alembicTable: custom_alembic

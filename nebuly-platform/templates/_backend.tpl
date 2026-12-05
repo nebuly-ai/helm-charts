@@ -26,6 +26,10 @@
 - name: ANALYTICS_ALEMBIC_VERSION_TABLE
   value: {{ .Values.backend.settings.alembicTable | quote }}
 {{- end }}
+- name: COMMON_SCHEMA_NAME
+  value: {{ .Values.backend.settings.commonSchema | default .Values.analyticDatabase.schema | quote }}
+- name: COMMON_ALEMBIC_VERSION_TABLE
+  value: {{ .Values.backend.settings.commonAlembicTable | quote }}
 - name: TENANT
   value: {{ include "telemetry.tenant" . | quote }}
 # Feature Flags

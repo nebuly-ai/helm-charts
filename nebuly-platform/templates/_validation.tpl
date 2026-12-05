@@ -8,6 +8,7 @@
 {{/* Backend */}}
 {{- $messages = append $messages (include "chart.validateValues.backend.multiTenancy" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.scheduler.replicaCount" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.backend.commonAlembicTable" .) -}}
 {{/* Auth Service */}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresServer" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresUser" .) -}}
@@ -434,6 +435,16 @@ values: aiModels.sync.source.clientSecret
 {{- if not (has .Values.backend.settings.multiTenancyMode (list "dynamic_schema" "static_schema")) -}}
 values: backend.settings.multiTenancyMode
   `multiTenancyMode` should be one of the following values: dynamic_schema, static_schema
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.backend.commonAlembicTable" -}}
+{{- $table := .Values.backend.settings.commonAlembicTable -}}
+{{- $backendTable := .Values.backend.settings.alembicTable | default "alembic_version" -}}
+{{- $workerTable := .Values.ingestionWorker.settings.alembicTable | default "alembic_version" -}}
+{{- if or (empty $table) (eq $table $backendTable) (eq $table $workerTable) -}}
+values: backend.settings.commonAlembicTable
+  `commonAlembicTable` is required and must differ from the backend and ingestion worker alembic tables ({{ $backendTable }}, {{ $workerTable }})
 {{- end -}}
 {{- end -}}
 
