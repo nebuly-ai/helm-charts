@@ -83,6 +83,10 @@ spec:
           affinity:
             {{ toYaml . | nindent 12 }}
           {{- end }}
+          {{- with .Values.clickhouse.topologySpreadConstraints }}
+          topologySpreadConstraints:
+            {{- tpl (toYaml .) $ | nindent 12 }}
+          {{- end }}
           {{- with .Values.clickhouse.volumeMounts }}
           volumes:
             {{ toYaml . | nindent 12 }}

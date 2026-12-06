@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.114.2
+
+### Features
+* New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
+* New `telemetry.alloy.tolerations` value. When set, it replaces the default Alloy tolerations (the Azure spot taint, `primaryProcessing.tolerations` and `clickhouse.tolerations`), for example to add the `cloud.google.com/compute-class` taint on GKE. When not set, nothing changes.
+* New `telemetry.alloy.rbac.namespaced` value (default `false`). When true, Alloy gets a Role and RoleBinding in the release namespace instead of a ClusterRole and ClusterRoleBinding, and only discovers the pods of that namespace.
+
+### Fixes
+* Setting `clickhouse.keeper.affinity` or `clickhouse.keeper.tolerations` made the chart fail to render (`YAML parse error on templates/ch_keeper.yaml`). They are now applied to the Keeper pods.
+
+### Changed defaults
+* Alloy no longer mounts `/var/lib/docker/containers` from the host. Alloy reads the pod logs from `/var/log/pods`, where containerd and CRI-O write them. The Docker path was only used by the Docker runtime (dockershim), which Kubernetes removed in 1.24. The mount also stopped Alloy from running where `hostPath` volumes are restricted, such as GKE Autopilot.
+
+No upgrade steps are needed. The upgrade rolls out the Alloy DaemonSet once because of the removed volume.
+
 ## v1.114.1
 
 ### Features

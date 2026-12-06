@@ -1259,6 +1259,18 @@ telemetry:
       pullPolicy: IfNotPresent
     # -- Resources of the Alloy container.
     resources: {}
+    # -- (list) Tolerations of the Alloy pods. Alloy must run on every node with platform pods
+    # to collect their logs. When not set, Alloy tolerates the Azure spot taint and the
+    # `primaryProcessing.tolerations` and `clickhouse.tolerations`. When set, the list
+    # replaces those defaults: set it to `[]` for no tolerations. On GKE, add the
+    # `cloud.google.com/compute-class` taint of the compute classes the platform uses.
+    # @default -- -
+    tolerations: ~
+    rbac:
+      # -- If True, give Alloy a Role and RoleBinding in the release namespace instead of a
+      # ClusterRole and ClusterRoleBinding, and discover only the pods of that namespace.
+      # All the pods whose logs Alloy collects run in the release namespace.
+      namespaced: false
     # -- Extra labels of the Alloy pods, merged with the global `podLabels`.
     podLabels: { }
     # -- Extra annotations of the Alloy pods, merged with the global `podAnnotations`.
@@ -1654,6 +1666,19 @@ clickhouse:
 
   affinity: { }
   tolerations: [ ]
+  # -- Topology spread constraints of the ClickHouse server pods, for example to spread
+  # the replicas across zones. Rendered as a template. The operator labels the pods with
+  # `clickhouse.altinity.com/chi`, set to the name of the ClickHouse installation.
+  # @default -- -
+  topologySpreadConstraints: [ ]
+  # Example:
+  # topologySpreadConstraints:
+  #   - maxSkew: 1
+  #     topologyKey: topology.kubernetes.io/zone
+  #     whenUnsatisfiable: DoNotSchedule
+  #     labelSelector:
+  #       matchLabels:
+  #         clickhouse.altinity.com/chi: '{{ include "clickhouse.fullname" . }}'
   # -- Extra labels of the ClickHouse server pods, merged with the global `podLabels`.
   podLabels: { }
   # -- Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`.
@@ -1800,6 +1825,19 @@ clickhouse:
 
     affinity: { }
     tolerations: [ ]
+    # -- Topology spread constraints of the ClickHouse Keeper pods, for example to spread
+    # the replicas across zones. Rendered as a template. The operator labels the pods with
+    # `clickhouse-keeper.altinity.com/chk`, set to the name of the Keeper installation.
+    # @default -- -
+    topologySpreadConstraints: [ ]
+    # Example:
+    # topologySpreadConstraints:
+    #   - maxSkew: 1
+    #     topologyKey: topology.kubernetes.io/zone
+    #     whenUnsatisfiable: DoNotSchedule
+    #     labelSelector:
+    #       matchLabels:
+    #         clickhouse-keeper.altinity.com/chk: '{{ include "clickhouse.fullname" . }}'
     # -- Extra labels of the ClickHouse Keeper pods, merged with the global `podLabels`.
     podLabels: { }
     # -- Extra annotations of the ClickHouse Keeper pods, merged with the global `podAnnotations`.

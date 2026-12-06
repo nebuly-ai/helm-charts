@@ -27,12 +27,16 @@ spec:
         {{- end }}
         spec:
           {{- with .Values.clickhouse.keeper.affinity }}
-            affinity:
-                {{ toYaml . | nindent 12 }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.clickhouse.keeper.tolerations }}
-            tolerations:
-                {{ toYaml . | nindent 12 }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.clickhouse.keeper.topologySpreadConstraints }}
+          topologySpreadConstraints:
+            {{- tpl (toYaml .) $ | nindent 12 }}
           {{- end }}
           containers:
             - name: clickhouse-keeper

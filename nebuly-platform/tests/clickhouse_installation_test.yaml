@@ -261,6 +261,29 @@ tests:
           path: spec.templates.podTemplates[0].spec.tolerations
       - notExists:
           path: spec.templates.podTemplates[0].spec.affinity
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints
+
+  - it: applies topology spread constraints rendered as a template
+    set:
+      clickhouse.enabled: true
+      clickhouse.topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              clickhouse.altinity.com/chi: '{{ include "clickhouse.fullname" . }}'
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  clickhouse.altinity.com/chi: nebuly-clickhouse
 
   - it: applies tolerations and affinity
     set:

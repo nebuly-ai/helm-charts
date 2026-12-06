@@ -149,12 +149,12 @@ tests:
             name: logs
             mountPath: /var/log
             readOnly: true
-      - contains:
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 3
+      - lengthEqual:
           path: spec.template.spec.containers[0].volumeMounts
-          content:
-            name: varlibdockercontainers
-            mountPath: /var/lib/docker/containers
-            readOnly: true
+          count: 3
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -263,3 +263,29 @@ tests:
       - lengthEqual:
           path: spec.template.spec.tolerations
           count: 1
+
+  - it: replaces the default tolerations with the configured ones
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.tolerations:
+        - key: cloud.google.com/compute-class
+          operator: Exists
+          effect: NoSchedule
+      clickhouse.tolerations:
+        - key: clickhouse
+          operator: Exists
+    asserts:
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - key: cloud.google.com/compute-class
+              operator: Exists
+              effect: NoSchedule
+
+  - it: has no tolerations when configured with an empty list
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.tolerations: []
+    asserts:
+      - notExists:
+          path: spec.template.spec.tolerations
