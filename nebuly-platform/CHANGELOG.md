@@ -1,42 +1,5 @@
 # Changelog
 
-## v1.114.2
-
-### Features
-* New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
-* New `telemetry.alloy.tolerations` value. When set, it replaces the default Alloy tolerations (the Azure spot taint, `primaryProcessing.tolerations` and `clickhouse.tolerations`), for example to add the `cloud.google.com/compute-class` taint on GKE. When not set, nothing changes.
-* New `telemetry.alloy.rbac.namespaced` value (default `false`). When true, Alloy gets a Role and RoleBinding in the release namespace instead of a ClusterRole and ClusterRoleBinding, and only discovers the pods of that namespace.
-
-### Fixes
-* Setting `clickhouse.keeper.affinity` or `clickhouse.keeper.tolerations` made the chart fail to render (`YAML parse error on templates/ch_keeper.yaml`). They are now applied to the Keeper pods.
-
-### Changed defaults
-* Alloy no longer mounts `/var/lib/docker/containers` from the host. Alloy reads the pod logs from `/var/log/pods`, where containerd and CRI-O write them. The Docker path was only used by the Docker runtime (dockershim), which Kubernetes removed in 1.24. The mount also stopped Alloy from running where `hostPath` volumes are restricted, such as GKE Autopilot.
-
-No upgrade steps are needed. The upgrade rolls out the Alloy DaemonSet once because of the removed volume.
-
-## v1.114.1
-
-### Features
-* New `extraObjects` value: a list of extra Kubernetes objects deployed with the release, for resources the chart does not template (for example an `HTTPRoute`, an `ExternalSecret`, a `PodDisruptionBudget` or a GKE `ComputeClass`). Each item is a map or a string, rendered as a template.
-* The ClickHouse user passwords are no longer written in plain text in the backend, ingestion and backup workloads or in the `ClickHouseInstallation`. The chart stores them in its ClickHouse secret, the workloads read them with `secretKeyRef`, and the `ClickHouseInstallation` references the secret (`valueFrom.secretKeyRef`). The operator passes the passwords to ClickHouse as env vars, so they no longer appear in the operator ConfigMaps either, and ClickHouse waits for the secret instead of starting without it.
-* New `clickhouse.auth.existingSecret` value (`name`, `nebulyUserPasswordKey`, `backupsUserPasswordKey`) to read the ClickHouse user passwords from an existing secret, for example one synced by External Secrets. `clickhouse.auth.nebulyUser.password` and `clickhouse.auth.backupsUser.password` are then not used.
-* The initial admin user password (`auth.adminUserPassword`) is stored in the auth-service secret and read with `secretKeyRef`, instead of being written in plain text in the Deployment. New `auth.existingSecret.adminUserPasswordKey` value to read it from the `auth.existingSecret` secret instead.
-
-* New `podLabels` and `podAnnotations` values, added to every pod of the chart. Each component's own `podLabels` and `podAnnotations` are merged on top and win on a conflict. The pods that had none now have their own: `clickhouse`, `clickhouse.keeper`, `clickhouse.backups`, `kafka` (brokers, controllers and entity operator), `redis` and `telemetry.alloy`. The generate-db-events CronJob now also gets `backend.podLabels`, like its annotations. Subcharts (Loki, the operators, the OpenTelemetry collector) keep their own values.
-* New `jobDefaults` value (`concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit`, `ttlSecondsAfterFinished`) for every CronJob, and `ttlSecondsAfterFinished` for the hook Jobs. The scheduled CronJobs can override them with `primaryProcessing.cronJob`, `monitoring.cronJob` and `clickhouse.backups.cronJob`. Nothing is set by default, and the ClickHouse backup, restore and system log cleanup CronJobs keep `concurrencyPolicy: Forbid` unless their own value says otherwise.
-* New `backend.openapiEnabled` value (default `false`) to serve the backend OpenAPI schema and docs.
-* The backend and ingestion worker probes are now values: `backend.startupProbe`, `backend.livenessProbe`, `backend.readinessProbe` and `ingestionWorker.livenessProbe`. To replace a probe handler (for example `httpGet` with `exec`), set the default handler to `null`.
-
-### Fixes
-* `frontend.podAnnotations` rendered at the wrong indentation, which produced invalid frontend Deployments.
-
-### Changed defaults
-* The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
-* The ingestion worker liveness probe has a 10s timeout instead of the 1s Kubernetes default. Its health check takes about half a second, and longer on a busy node, which caused restarts.
-
-The upgrade rolls out the backend and ingestion worker Deployments because of the probe changes. No upgrade steps are needed: the passwords keep the values they have today. The upgrade restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
-
 ## v1.114.0
 
 ### Features
@@ -46,6 +9,26 @@ The upgrade rolls out the backend and ingestion worker Deployments because of th
 * The telemetry credentials used to send logs to Nebuly are now read from the telemetry secret (`telemetry.existingSecret` or the one the chart creates) instead of being written in plain text in the collector ConfigMap. Sending logs to Nebuly now also works with `telemetry.existingSecret`.
 * The log collector is only deployed when its logs have a destination: `loki.enabled` or `telemetry.alloy.sendLogs`.
 * The log collector ClusterRole now only grants read access to pods. It no longer needs nodes and services.
+* New `telemetry.alloy.tolerations` value. When set, it replaces the default Alloy tolerations (the Azure spot taint, `primaryProcessing.tolerations` and `clickhouse.tolerations`), for example to add the `cloud.google.com/compute-class` taint on GKE. When not set, Alloy has the same tolerations as Promtail.
+* New `telemetry.alloy.rbac.namespaced` value (default `false`). When true, Alloy gets a Role and RoleBinding in the release namespace instead of a ClusterRole and ClusterRoleBinding, and only discovers the pods of that namespace.
+* Unlike Promtail, Alloy does not mount `/var/lib/docker/containers` from the host. It reads the pod logs from `/var/log/pods`, where containerd and CRI-O write them. The Docker path was only used by the Docker runtime (dockershim), which Kubernetes removed in 1.24, and the mount stopped the collector from running where `hostPath` volumes are restricted, such as GKE Autopilot.
+* New `extraObjects` value: a list of extra Kubernetes objects deployed with the release, for resources the chart does not template (for example an `HTTPRoute`, an `ExternalSecret`, a `PodDisruptionBudget` or a GKE `ComputeClass`). Each item is a map or a string, rendered as a template.
+* The ClickHouse user passwords are no longer written in plain text in the backend, ingestion and backup workloads or in the `ClickHouseInstallation`. The chart stores them in its ClickHouse secret, the workloads read them with `secretKeyRef`, and the `ClickHouseInstallation` references the secret (`valueFrom.secretKeyRef`). The operator passes the passwords to ClickHouse as env vars, so they no longer appear in the operator ConfigMaps either, and ClickHouse waits for the secret instead of starting without it.
+* New `clickhouse.auth.existingSecret` value (`name`, `nebulyUserPasswordKey`, `backupsUserPasswordKey`) to read the ClickHouse user passwords from an existing secret, for example one synced by External Secrets. `clickhouse.auth.nebulyUser.password` and `clickhouse.auth.backupsUser.password` are then not used.
+* The initial admin user password (`auth.adminUserPassword`) is stored in the auth-service secret and read with `secretKeyRef`, instead of being written in plain text in the Deployment. New `auth.existingSecret.adminUserPasswordKey` value to read it from the `auth.existingSecret` secret instead.
+* New `podLabels` and `podAnnotations` values, added to every pod of the chart. Each component's own `podLabels` and `podAnnotations` are merged on top and win on a conflict. The pods that had none now have their own: `clickhouse`, `clickhouse.keeper`, `clickhouse.backups`, `kafka` (brokers, controllers and entity operator), `redis` and `telemetry.alloy`. The generate-db-events CronJob now also gets `backend.podLabels`, like its annotations. Subcharts (Loki, the operators, the OpenTelemetry collector) keep their own values.
+* New `jobDefaults` value (`concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit`, `ttlSecondsAfterFinished`) for every CronJob, and `ttlSecondsAfterFinished` for the hook Jobs. The scheduled CronJobs can override them with `primaryProcessing.cronJob`, `monitoring.cronJob` and `clickhouse.backups.cronJob`. Nothing is set by default, and the ClickHouse backup, restore and system log cleanup CronJobs keep `concurrencyPolicy: Forbid` unless their own value says otherwise.
+* New `backend.openapiEnabled` value (default `false`) to serve the backend OpenAPI schema and docs.
+* The backend and ingestion worker probes are now values: `backend.startupProbe`, `backend.livenessProbe`, `backend.readinessProbe` and `ingestionWorker.livenessProbe`. To replace a probe handler (for example `httpGet` with `exec`), set the default handler to `null`.
+* New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
+
+### Fixes
+* `frontend.podAnnotations` rendered at the wrong indentation, which produced invalid frontend Deployments.
+* Setting `clickhouse.keeper.affinity` or `clickhouse.keeper.tolerations` made the chart fail to render (`YAML parse error on templates/ch_keeper.yaml`). They are now applied to the Keeper pods.
+
+### Changed defaults
+* The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
+* The ingestion worker liveness probe has a 10s timeout instead of the 1s Kubernetes default. Its health check takes about half a second, and longer on a busy node, which caused restarts.
 
 ### Deprecations
 * `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are deprecated but still honored when set: the collector is disabled if either `telemetry.promtail.enabled` or `telemetry.alloy.enabled` is false, and logs are sent to Nebuly if either `sendLogs` is true. Move them to `telemetry.alloy.*`. `telemetry.promtail.image` is no longer used: set `telemetry.alloy.image` instead.
@@ -62,6 +45,8 @@ Upgrade steps:
 1. Remove `loki.minio` and `loki.bloomCompactor` from your values, if present.
 2. Upgrade the chart.
 3. Delete the leftover MinIO volumes: `kubectl delete pvc -n <namespace> export-0-<release>-minio-0 export-1-<release>-minio-0`.
+
+The upgrade also rolls out the backend and ingestion worker Deployments because of the probe changes, and the log collector, as Alloy replaces Promtail. It restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. The passwords keep the values they have today, so they need no upgrade step. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
 
 ## v1.113.0
 
