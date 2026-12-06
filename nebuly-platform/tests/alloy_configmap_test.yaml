@@ -137,3 +137,19 @@ tests:
       - matchRegex:
           path: data["config.alloy"]
           pattern: 'target_label = "cluster"\s+replacement\s+= sys\.env\("TELEMETRY_TENANT"\)'
+
+  - it: discovers pods in every namespace by default
+    template: alloy_configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["config.alloy"]
+          pattern: 'namespaces \{'
+
+  - it: discovers only the pods of the release namespace with namespaced RBAC
+    template: alloy_configmap.yaml
+    set:
+      telemetry.alloy.rbac.namespaced: true
+    asserts:
+      - matchRegex:
+          path: data["config.alloy"]
+          pattern: 'namespaces \{\s+names = \["nebuly"\]\s+\}'

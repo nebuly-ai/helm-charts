@@ -76,6 +76,13 @@ discovery.kubernetes "pod_logs" {
     role  = "pod"
     field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
   }
+  {{- if .Values.telemetry.alloy.rbac.namespaced }}
+
+  // Namespaced RBAC: Alloy can only list the pods of the release namespace.
+  namespaces {
+    names = [{{ include "nebuly-platform.namespace" . | quote }}]
+  }
+  {{- end }}
 }
 
 discovery.relabel "pod_logs" {

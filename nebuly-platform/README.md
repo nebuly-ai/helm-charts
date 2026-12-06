@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.1](https://img.shields.io/badge/Version-1.114.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.0](https://img.shields.io/badge/Version-1.114.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -411,6 +411,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.keeper.resources.limits.memory | string | `"4Gi"` |  |
 | clickhouse.keeper.storage | object | `{"size":"32Gi","storageClassName":"default"}` | Storage configuration of the ClickHouse Keeper instances. |
 | clickhouse.keeper.tolerations | list | `[]` |  |
+| clickhouse.keeper.topologySpreadConstraints | list | - | Topology spread constraints of the ClickHouse Keeper pods, for example to spread the replicas across zones. Rendered as a template. The operator labels the pods with `clickhouse-keeper.altinity.com/chk`, set to the name of the Keeper installation. |
 | clickhouse.keeper.volumeMounts | list | `[]` | Additional volumeMounts on ClickHouse Keeper pods. |
 | clickhouse.keeper.volumes | list | `[]` | Additional volumes on the ClickHouse Keeper pods. |
 | clickhouse.logLevel | string | `"information"` | ClickHouse server log level. |
@@ -422,6 +423,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.resources.requests.memory | string | `"13Gi"` |  |
 | clickhouse.storage | object | `{"size":"128Gi","storageClassName":"default"}` | Persistent storage settings. |
 | clickhouse.tolerations | list | `[]` |  |
+| clickhouse.topologySpreadConstraints | list | - | Topology spread constraints of the ClickHouse server pods, for example to spread the replicas across zones. Rendered as a template. The operator labels the pods with `clickhouse.altinity.com/chi`, set to the name of the ClickHouse installation. |
 | clickhouse.volumeMounts | list | `[]` | Additional volumeMounts on ClickHouse pods. |
 | clickhouse.volumes | list | `[]` | Additional volumes on the ClickHouse pods. |
 | clusterIssuer | object | `{"email":"support@nebuly.ai","enabled":false,"ingressClass":"nginx","name":"letsencrypt"}` | Optional cert-manager cluster issuer. @default -- |
@@ -776,8 +778,10 @@ The command removes all the Kubernetes components associated with the chart and 
 | telemetry.alloy.image.tag | string | `"v1.22.0"` | Alloy image tag. |
 | telemetry.alloy.podAnnotations | object | `{}` | Extra annotations of the Alloy pods, merged with the global `podAnnotations`. |
 | telemetry.alloy.podLabels | object | `{}` | Extra labels of the Alloy pods, merged with the global `podLabels`. |
+| telemetry.alloy.rbac.namespaced | bool | `false` | If True, give Alloy a Role and RoleBinding in the release namespace instead of a ClusterRole and ClusterRoleBinding, and discover only the pods of that namespace. All the pods whose logs Alloy collects run in the release namespace. |
 | telemetry.alloy.resources | object | `{}` | Resources of the Alloy container. |
 | telemetry.alloy.sendLogs | bool | `false` | If True, also send the collected logs to Nebuly, with the telemetry credentials. |
+| telemetry.alloy.tolerations | list | - | Tolerations of the Alloy pods. Alloy must run on every node with platform pods to collect their logs. When not set, Alloy tolerates the Azure spot taint and the `primaryProcessing.tolerations` and `clickhouse.tolerations`. When set, the list replaces those defaults: set it to `[]` for no tolerations. On GKE, add the `cloud.google.com/compute-class` taint of the compute classes the platform uses. |
 | telemetry.apiKey | string | `""` | The API key used to authenticate with the telemetry service. To be provided only when not using an existing secret (see telemetry.existingSecret value below). |
 | telemetry.enabled | bool | `true` | If True, enable telemetry collection. Collected telemetry data consists of anonymous usage statistics and error reports. |
 | telemetry.existingSecret | object | - | Use an existing secret for telemetry credentials. |

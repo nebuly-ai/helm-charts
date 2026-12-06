@@ -114,6 +114,56 @@ tests:
           path: spec.templates.podTemplates[0].spec.affinity
       - notExists:
           path: spec.templates.podTemplates[0].spec.tolerations
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints
+
+  - it: applies affinity, tolerations and topology spread constraints
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: pool
+                    operator: In
+                    values: [keeper]
+      clickhouse.keeper.tolerations:
+        - key: dedicated
+          operator: Equal
+          value: keeper
+          effect: NoSchedule
+      clickhouse.keeper.topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              clickhouse-keeper.altinity.com/chk: '{{ include "clickhouse.fullname" . }}'
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values
+          value: [keeper]
+      - equal:
+          path: spec.templates.podTemplates[0].spec.tolerations
+          value:
+            - key: dedicated
+              operator: Equal
+              value: keeper
+              effect: NoSchedule
+      - equal:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints
+          value:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: DoNotSchedule
+              labelSelector:
+                matchLabels:
+                  clickhouse-keeper.altinity.com/chk: nebuly-clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].name
+          value: clickhouse-keeper
 
   - it: configures keeper storage
     set:
