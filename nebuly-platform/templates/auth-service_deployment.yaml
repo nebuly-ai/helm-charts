@@ -14,14 +14,14 @@ spec:
       {{- include "authService.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.auth.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.auth.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "authService.labels" . | nindent 8 }}
-        {{- with .Values.auth.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.auth.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
@@ -111,9 +111,17 @@ spec:
             - name: "ADMIN_USER_ENABLED"
               value: {{ .Values.auth.adminUserEnabled  | quote }}
             - name: "ADMIN_USER_USERNAME"
-              value: {{ .Values.auth.adminUserUsername }}
+              value: {{ .Values.auth.adminUserUsername | quote }}
             - name: "ADMIN_USER_PASSWORD"
-              value: {{ .Values.auth.adminUserPassword }}
+              valueFrom:
+                secretKeyRef:
+                  {{- if .Values.auth.existingSecret.adminUserPasswordKey }}
+                  name: {{ (tpl .Values.auth.existingSecret.name . ) | default (include "authService.fullname" .) }}
+                  key: {{ .Values.auth.existingSecret.adminUserPasswordKey }}
+                  {{- else }}
+                  name: {{ include "authService.fullname" . }}
+                  key: admin-user-password
+                  {{- end }}
             {{ if .Values.auth.microsoft.enabled }}
             # Microsoft OAuth
             - name: "OAUTH_PROVIDER"

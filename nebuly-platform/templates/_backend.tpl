@@ -174,7 +174,7 @@
 - name: DEVELOPMENT_MODE
   value: "false"
 - name: OPENAPI_URL_ENABLED
-  value: "false"
+  value: {{ .Values.backend.openapiEnabled | toString | quote }}
 {{- if .Values.backend.rootPath }}
 - name: ROOT_PATH
   value: "{{ .Values.backend.rootPath }}"
@@ -193,7 +193,10 @@
 - name: CLICKHOUSE_USER
   value: {{ .Values.clickhouse.auth.nebulyUser.username | quote }}
 - name: CLICKHOUSE_PASSWORD
-  value: {{ .Values.clickhouse.auth.nebulyUser.password | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "clickhouse.authSecretName" . }}
+      key: {{ include "clickhouse.nebulyUserPasswordKey" . }}
 - name: CLICKHOUSE_INGESTION_BATCH_SIZE
   value: {{ .Values.clickhouse.ingestionBatchSize | quote }}
 {{- end }}

@@ -12,6 +12,11 @@ spec:
   entityOperator:
     userOperator: {}
     topicOperator: {}
+    {{- with include "kafka.podMetadata" . }}
+    template:
+      pod:
+        {{- . | nindent 8 }}
+    {{- end }}
   kafka:
     listeners:
       - name: plain

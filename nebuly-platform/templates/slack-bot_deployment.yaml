@@ -15,14 +15,14 @@ spec:
       {{- include "slackBot.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.slackBot.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.slackBot.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "slackBot.labels" . | nindent 8 }}
-        {{- with .Values.slackBot.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.slackBot.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}

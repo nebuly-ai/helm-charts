@@ -17,13 +17,13 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/frontend_configmap.yaml") . | sha256sum }}
-        {{- with .Values.frontend.podAnnotations }}
-          {{- toYaml . | nindent 6 }}
+        {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.frontend.podAnnotations) }}
+        {{- . | nindent 8 }}
         {{- end }}
       labels:
         {{- include "frontend.labels" . | nindent 8 }}
-        {{- with .Values.frontend.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.frontend.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}

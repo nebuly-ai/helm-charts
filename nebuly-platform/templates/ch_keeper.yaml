@@ -12,6 +12,19 @@ spec:
   templates:
     podTemplates:
       - name: clickhouse-keeper
+        {{- $podLabels := include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.clickhouse.keeper.podLabels) }}
+        {{- $podAnnotations := include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.clickhouse.keeper.podAnnotations) }}
+        {{- if or $podLabels $podAnnotations }}
+        metadata:
+          {{- with $podLabels }}
+          labels:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with $podAnnotations }}
+          annotations:
+            {{- . | nindent 12 }}
+          {{- end }}
+        {{- end }}
         spec:
           {{- with .Values.clickhouse.keeper.affinity }}
             affinity:

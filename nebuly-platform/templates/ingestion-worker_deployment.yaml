@@ -17,14 +17,14 @@ spec:
       {{- include "ingestionWorker.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.ingestionWorker.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.ingestionWorker.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "ingestionWorker.labels" . | nindent 8 }}
-        {{- with .Values.ingestionWorker.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.ingestionWorker.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
@@ -83,14 +83,10 @@ spec:
           env:
             {{- include "ingestionWorker.commonEnv" . | nindent 12 }}
             {{- include "ingestionWorker.modelProviderEnv" . | nindent 12 }}
+          {{- with .Values.ingestionWorker.livenessProbe }}
           livenessProbe:
-            exec:
-              command:
-                - python
-                - app/health_check.py
-                - "60" # max allowed stale seconds
-            initialDelaySeconds: 30
-            periodSeconds: 10
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.ingestionWorker.resources | nindent 12 }}
           volumeMounts:

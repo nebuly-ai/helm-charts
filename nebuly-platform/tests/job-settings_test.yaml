@@ -1,0 +1,147 @@
+suite: job settings
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - primary-process-all_cronjob.yaml
+  - monitoring_cronjob.yaml
+  - reprocess-all_cronjob.yaml
+  - ch-backup_cronjob.yaml
+  - ch-backup_restore_cronjob.yaml
+  - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+  - models-sync_job.yaml
+  - post-upgrade_refresh-ro-tables.yaml
+tests:
+  - it: sets no job settings by default
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - notExists:
+          path: spec.concurrencyPolicy
+      - notExists:
+          path: spec.successfulJobsHistoryLimit
+      - notExists:
+          path: spec.failedJobsHistoryLimit
+      - notExists:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+
+  - it: keeps Forbid on the ClickHouse backup, restore and cleanup CronJobs by default
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.restore.enabled: true
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+        template: ch-backup_cronjob.yaml
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+        template: ch-backup_restore_cronjob.yaml
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+        template: cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+
+  - it: applies jobDefaults to every CronJob
+    set:
+      reprocessing.all.enabled: true
+      jobDefaults:
+        concurrencyPolicy: Forbid
+        successfulJobsHistoryLimit: 1
+        failedJobsHistoryLimit: 3
+        ttlSecondsAfterFinished: 14400
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.successfulJobsHistoryLimit
+          value: 1
+      - equal:
+          path: spec.failedJobsHistoryLimit
+          value: 3
+      - equal:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+          value: 14400
+    templates:
+      - primary-process-all_cronjob.yaml
+      - reprocess-all_cronjob.yaml
+
+  - it: applies the jobDefaults TTL to the hook Jobs
+    set:
+      jobDefaults.ttlSecondsAfterFinished: 3600
+      postUpgrade.refreshRoTables.enabled: true
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: id
+      aiModels.sync.source.clientSecret: secret
+    asserts:
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 3600
+    templates:
+      - models-sync_job.yaml
+      - post-upgrade_refresh-ro-tables.yaml
+
+  - it: lets a CronJob override jobDefaults, keeping 0 as a value
+    set:
+      jobDefaults:
+        concurrencyPolicy: Allow
+        successfulJobsHistoryLimit: 3
+        ttlSecondsAfterFinished: 14400
+      primaryProcessing.cronJob:
+        concurrencyPolicy: Forbid
+        successfulJobsHistoryLimit: 0
+        ttlSecondsAfterFinished: 600
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.successfulJobsHistoryLimit
+          value: 0
+      - equal:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+          value: 600
+
+  - it: overrides the monitoring CronJob settings
+    set:
+      monitoring.enabled: true
+      monitoring.cronJob.failedJobsHistoryLimit: 5
+    template: monitoring_cronjob.yaml
+    asserts:
+      - equal:
+          path: spec.failedJobsHistoryLimit
+          value: 5
+
+  - it: keeps the Forbid of the ClickHouse CronJobs over jobDefaults
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      jobDefaults.concurrencyPolicy: Allow
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+        template: ch-backup_cronjob.yaml
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+        template: cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+
+  - it: lets the backup CronJob override its own concurrencyPolicy
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.cronJob.concurrencyPolicy: Replace
+    template: ch-backup_cronjob.yaml
+    asserts:
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Replace

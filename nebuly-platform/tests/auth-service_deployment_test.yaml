@@ -214,6 +214,45 @@ tests:
                 name: nebuly-auth
                 key: pass
 
+  - it: reads the admin user password from the chart secret when the existing secret has no admin key
+    set:
+      auth.existingSecret:
+        name: "{{ .Release.Name }}-auth"
+        postgresUserKey: user
+        postgresPasswordKey: pass
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: admin-user-password
+
+  - it: reads the admin user password from an existing secret
+    set:
+      auth.adminUserEnabled: true
+      auth.existingSecret:
+        name: "{{ .Release.Name }}-auth"
+        adminUserPasswordKey: admin-pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_ENABLED
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth
+                key: admin-pw
+      - notMatchRegexRaw:
+          pattern: "value: admin$"
+
   - it: appends extra volumes and volume mounts
     set:
       auth.volumes:
@@ -284,6 +323,19 @@ tests:
           content:
             name: ADMIN_USER_ENABLED
             value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_USERNAME
+            value: admin@nebuly.ai
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ADMIN_USER_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: nebuly-auth-service
+                key: admin-user-password
       - contains:
           path: spec.template.spec.containers[0].env
           content:

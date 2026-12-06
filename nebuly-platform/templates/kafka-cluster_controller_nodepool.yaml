@@ -27,4 +27,7 @@ spec:
   template:
     pod:
       affinity: {{- toYaml .Values.kafka.controller.affinity | nindent 8 }}
+      {{- with include "kafka.podMetadata" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
 {{- end }}

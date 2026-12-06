@@ -539,3 +539,36 @@ tests:
       clickhouse.backups.azure.existingSecret.name: azure-backups
     asserts:
       - notFailedTemplate: {}
+
+  # ---------------------------------------------------------------- jobs
+  - it: accepts job settings
+    set:
+      jobDefaults: {concurrencyPolicy: Forbid, successfulJobsHistoryLimit: 0, failedJobsHistoryLimit: 3, ttlSecondsAfterFinished: 1000000}
+      primaryProcessing.cronJob: {concurrencyPolicy: Replace, ttlSecondsAfterFinished: 600}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown concurrencyPolicy
+    set: {jobDefaults.concurrencyPolicy: Never}
+    asserts:
+      - failedTemplate: {errorPattern: "jobDefaults.concurrencyPolicy\n  `concurrencyPolicy` should be one of Allow, Forbid or Replace"}
+
+  - it: rejects a negative TTL
+    set: {jobDefaults.ttlSecondsAfterFinished: -1}
+    asserts:
+      - failedTemplate: {errorPattern: "jobDefaults.ttlSecondsAfterFinished\n  `ttlSecondsAfterFinished` should be a non-negative integer"}
+
+  - it: rejects a history limit that is not an integer
+    set: {monitoring.cronJob.failedJobsHistoryLimit: 1.5}
+    asserts:
+      - failedTemplate: {errorPattern: "monitoring.cronJob.failedJobsHistoryLimit\n  `failedJobsHistoryLimit` should be a non-negative integer"}
+
+  - it: rejects a history limit given as a string
+    set: {clickhouse.backups.cronJob.successfulJobsHistoryLimit: "two"}
+    asserts:
+      - failedTemplate: {errorPattern: "clickhouse.backups.cronJob.successfulJobsHistoryLimit\n  `successfulJobsHistoryLimit` should be a non-negative integer"}
+
+  - it: rejects an invalid primaryProcessing.cronJob concurrencyPolicy
+    set: {primaryProcessing.cronJob.concurrencyPolicy: forbid}
+    asserts:
+      - failedTemplate: {errorPattern: "primaryProcessing.cronJob.concurrencyPolicy"}
