@@ -58,7 +58,7 @@ helm install oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
 
 ## GKE Autopilot
 
-The chart runs on GKE Autopilot 1.30.2-gke.1394000 or later with the values in
+To install the chart on GKE Autopilot 1.30.2-gke.1394000 or later, use the values in
 [`values-gke-autopilot.yaml`](./values-gke-autopilot.yaml), passed before your own values file.
 The file is also in the chart package: `helm pull oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform --untar`.
 
