@@ -60,6 +60,10 @@ spec:
                 - name: BACKUP_USER
                   value: {{ .Values.clickhouse.auth.backupsUser.username | quote }}
                 {{- include "clickhouse.backupsUserPasswordEnv" (dict "root" . "name" "BACKUP_PASSWORD") | nindent 16 }}
+              {{- with .Values.clickhouse.backups.jobResources }}
+              resources:
+                {{- include "nebuly-platform.resources" . | nindent 16 }}
+              {{- end }}
               volumeMounts:
                 - name: clickhouse-backup-cron
                   mountPath: /bin/create-backup.sh

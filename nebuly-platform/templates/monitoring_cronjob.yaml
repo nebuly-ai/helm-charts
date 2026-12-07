@@ -72,7 +72,7 @@ spec:
               {{- end }}
               {{ include "ingestionWorker.commonEnv" . | nindent 16 }}
               resources:
-                {{- toYaml .Values.monitoring.resources | nindent 18 }}
+                {{- include "nebuly-platform.resources" .Values.monitoring.resources | nindent 18 }}
           {{- with .Values.monitoring.nodeSelector }}
           nodeSelector:
             {{- toYaml . | nindent 14 }}

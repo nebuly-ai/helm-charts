@@ -46,7 +46,7 @@ spec:
             # Common env
             {{ include "backend.commonEnv" . | nindent 12 }}
           resources:
-            {{- toYaml .Values.backend.resources | nindent 12 }}
+            {{- include "nebuly-platform.resources" .Values.backend.resources | nindent 12 }}
           {{- with .Values.backend.volumeMounts }}
           volumeMounts:
             {{- toYaml . | nindent 12 }}
@@ -80,7 +80,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           resources:
-            {{- toYaml .Values.backend.resources | nindent 12 }}
+            {{- include "nebuly-platform.resources" .Values.backend.resources | nindent 12 }}
           {{- with .Values.backend.volumeMounts }}
           volumeMounts:
             {{- toYaml . | nindent 12 }}

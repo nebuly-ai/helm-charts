@@ -10,8 +10,16 @@ metadata:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
 spec:
   entityOperator:
-    userOperator: {}
-    topicOperator: {}
+    {{- $entityOperator := .Values.kafka.entityOperator | default dict }}
+    {{- range $name := list "userOperator" "topicOperator" }}
+    {{- with (get $entityOperator $name | default dict).resources }}
+    {{ $name }}:
+      resources:
+        {{- include "nebuly-platform.resources" . | nindent 8 }}
+    {{- else }}
+    {{ $name }}: {}
+    {{- end }}
+    {{- end }}
     {{- with include "kafka.podMetadata" . }}
     template:
       pod:

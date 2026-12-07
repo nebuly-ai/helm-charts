@@ -64,7 +64,7 @@ spec:
             periodSeconds: 5
 
           resources:
-            {{- toYaml .Values.frontend.resources | nindent 12 }}
+            {{- include "nebuly-platform.resources" .Values.frontend.resources | nindent 12 }}
           volumeMounts:
             - name: config
               mountPath: /app/public/env.js

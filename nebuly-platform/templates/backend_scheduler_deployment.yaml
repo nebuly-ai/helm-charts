@@ -59,7 +59,7 @@ spec:
           readinessProbe:
             {{- .Values.backend.scheduler.readinessProbe | toYaml | nindent 12 }}
           resources:
-            {{- toYaml .Values.backend.scheduler.resources | nindent 12 }}
+            {{- include "nebuly-platform.resources" .Values.backend.scheduler.resources | nindent 12 }}
           {{- with .Values.backend.volumeMounts }}
           volumeMounts:
             {{- toYaml . | nindent 12 }}

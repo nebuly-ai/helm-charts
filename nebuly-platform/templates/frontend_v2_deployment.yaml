@@ -41,6 +41,10 @@ spec:
           command: [ "/bin/sh", "-c" ]
           args:
             - sed "s/\${GIT_REF}/$GIT_REF/g" /env.json > /output/env.json
+          {{- with (.Values.frontend.v2.initContainer | default dict).resources }}
+          resources:
+            {{- include "nebuly-platform.resources" . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: config
               mountPath: /env.json
@@ -79,7 +83,7 @@ spec:
             periodSeconds: 5
 
           resources:
-            {{- toYaml .Values.frontend.resources | nindent 12 }}
+            {{- include "nebuly-platform.resources" .Values.frontend.resources | nindent 12 }}
           volumeMounts:
             - name: shared
               mountPath: /app/public/env.json

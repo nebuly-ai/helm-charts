@@ -44,7 +44,7 @@ spec:
               imagePullPolicy: {{ .Values.clickhouse.keeper.image.pullPolicy }}
               {{ with .Values.clickhouse.keeper.resources }}
               resources:
-                {{ toYaml . | nindent 16 }}
+                {{- include "nebuly-platform.resources" . | nindent 16 }}
               {{ end }}
               volumeMounts:
                 - name: data
