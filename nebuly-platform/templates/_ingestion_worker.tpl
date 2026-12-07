@@ -1,3 +1,8 @@
+{{/*
+Env of the ingestion worker image, shared by the ingestion worker Deployment and the jobs.
+The jobs report as "nebuly-ingestion-worker-jobs". The Deployment passes
+(merge (dict "otelServiceName" "nebuly-ingestion-worker") .) to keep its own name.
+*/}}
 {{- define "ingestionWorker.commonEnv" -}}
 # Misc
 - name: ENV
@@ -15,7 +20,7 @@
   value: "{{ .Values.ingestionWorker.numWorkersFeedbackActions }}"
 # OTEL
 - name: OTEL_SERVICE_NAME
-  value: "nebuly-ingestion-worker"
+  value: {{ .otelServiceName | default "nebuly-ingestion-worker-jobs" | quote }}
 - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
   value: "{{ include "nebuly-platform.collectorEndpoint" . }}"
 - name: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
