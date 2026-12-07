@@ -471,6 +471,21 @@ tests:
     asserts:
       - notFailedTemplate: {}
 
+  - it: requires the operator password when the chart creates the operator secret
+    set:
+      clickhouse.enabled: true
+      altinity-clickhouse-operator.secret.password: ""
+    asserts:
+      - failedTemplate: {errorPattern: "`username` and `password` are required when `clickhouse.operatorCredentials.createSecret` is true"}
+
+  - it: accepts no operator password when the operator secret is created outside the chart
+    set:
+      clickhouse.enabled: true
+      clickhouse.operatorCredentials.createSecret: false
+      altinity-clickhouse-operator.secret.password: ""
+    asserts:
+      - notFailedTemplate: {}
+
   - it: ignores ClickHouse settings when ClickHouse is disabled
     set:
       clickhouse.enabled: false

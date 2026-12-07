@@ -1778,6 +1778,17 @@ clickhouse:
       # -- Key of the password of the backups user. Defaults to `backups-user-password`.
       backupsUserPasswordKey: ""
 
+  # -- Credentials the ClickHouse operator uses to connect to ClickHouse, for metrics and schema
+  # maintenance. They are stored in the secret `clickhouse-operator-credentials`, in the
+  # namespace of the release, with the keys `username` and `password`. The operator and its
+  # metrics exporter do not start until this secret exists.
+  # @default -- -
+  operatorCredentials:
+    # -- If true, the chart creates the secret with `altinity-clickhouse-operator.secret.username`
+    # and `altinity-clickhouse-operator.secret.password`. Set to false to create the secret
+    # yourself, for example with External Secrets.
+    createSecret: true
+
   # -- Backups configuration.
   backups:
     # -- If True, enable the backups of the ClickHouse database.
@@ -1954,16 +1965,44 @@ clickhouse:
 # is true. See the [chart values](https://github.com/Altinity/clickhouse-operator/tree/master/deploy/helm/clickhouse-operator).
 # @default -- -
 altinity-clickhouse-operator:
+  # The operator credentials secret is created by this chart (see
+  # `clickhouse.operatorCredentials`). `username` and `password` are still read from here.
+  secret:
+    create: false
+  configs:
+    files:
+      config.yaml:
+        clickhouse:
+          access:
+            secret:
+              name: clickhouse-operator-credentials
   operator:
     resources:
       requests:
         cpu: 10m
         memory: 128Mi
+    # The operator reads its credentials secret only when it starts, and uses default credentials
+    # if the secret does not exist yet. This variable is not read by the operator: the required
+    # secret reference keeps the container from starting until the secret exists. Keep it if you
+    # set your own `env`.
+    env:
+      - name: CHOP_CREDENTIALS_SECRET_READY
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-operator-credentials
+            key: password
   metrics:
     resources:
       requests:
         cpu: 50m
         memory: 96Mi
+    # The metrics exporter reads the same credentials secret when it starts. See `operator.env`.
+    env:
+      - name: CHOP_CREDENTIALS_SECRET_READY
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-operator-credentials
+            key: password
   crdHook:
     resources:
       requests:

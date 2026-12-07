@@ -459,6 +459,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.keeper.volumes | list | `[]` | Additional volumes on the ClickHouse Keeper pods. |
 | clickhouse.logLevel | string | `"information"` | ClickHouse server log level. |
 | clickhouse.maxServerMemoryUsageToRamRatio | string | `"0.8"` | Fraction of RAM ClickHouse is allowed to use. |
+| clickhouse.operatorCredentials | object | - | Credentials the ClickHouse operator uses to connect to ClickHouse, for metrics and schema maintenance. They are stored in the secret `clickhouse-operator-credentials`, in the namespace of the release, with the keys `username` and `password`. The operator and its metrics exporter do not start until this secret exists. |
+| clickhouse.operatorCredentials.createSecret | bool | `true` | If true, the chart creates the secret with `altinity-clickhouse-operator.secret.username` and `altinity-clickhouse-operator.secret.password`. Set to false to create the secret yourself, for example with External Secrets. |
 | clickhouse.podAnnotations | object | `{}` | Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`. |
 | clickhouse.podLabels | object | `{}` | Extra labels of the ClickHouse server pods, merged with the global `podLabels`. |
 | clickhouse.replicas | int | `1` | The number of ClickHouse replicas. |
