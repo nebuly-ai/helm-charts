@@ -748,6 +748,16 @@ fullProcessing:
     limits:
       nvidia.com/gpu: 1
 
+  # -- Settings of the `pre-start-models` init container, which downloads the AI models
+  # before the full-processing container starts.
+  # @default -- -
+  initContainer:
+    # -- Resources of the init container. It runs before the GPU container, so the pod
+    # requests the larger of the two. Set to `null` for no resources.
+    resources:
+      requests:
+        cpu: 1
+
   fullnameOverride: ""
 
   deploymentStrategy:
@@ -887,6 +897,16 @@ primaryProcessing:
       cpu: 1
     limits:
       nvidia.com/gpu: 1
+
+  # -- Settings of the `pre-start-models` init container, which downloads the AI models
+  # before the primary processing container starts.
+  # @default -- -
+  initContainer:
+    # -- Resources of the init container. It runs before the GPU container, so the pod
+    # requests the larger of the two. Set to `null` for no resources.
+    resources:
+      requests:
+        cpu: 1
 
   # -- Set to True when running on multiple GPUs.
   hostIPC: false

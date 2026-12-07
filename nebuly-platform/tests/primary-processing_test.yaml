@@ -293,6 +293,33 @@ tests:
             key: nvidia.com/gpu
             operator: Exists
 
+  - it: applies the configured init container resources
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.initContainer.resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          memory: 1Gi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+
+  - it: sets no init container resources when null
+    template: primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.initContainer.resources: null
+    asserts:
+      - notExists:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].resources
+
   - it: applies pod settings, scheduling and extra volumes
     template: primary-process-all_cronjob.yaml
     set:

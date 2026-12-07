@@ -20,6 +20,7 @@
 * New `jobDefaults` value (`concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit`, `ttlSecondsAfterFinished`) for every CronJob, and `ttlSecondsAfterFinished` for the hook Jobs. The scheduled CronJobs can override them with `primaryProcessing.cronJob`, `monitoring.cronJob` and `clickhouse.backups.cronJob`. Nothing is set by default, and the ClickHouse backup, restore and system log cleanup CronJobs keep `concurrencyPolicy: Forbid` unless their own value says otherwise.
 * New `backend.openapiEnabled` value (default `false`) to serve the backend OpenAPI schema and docs.
 * The backend and ingestion worker probes are now values: `backend.startupProbe`, `backend.livenessProbe`, `backend.readinessProbe` and `ingestionWorker.livenessProbe`. To replace a probe handler (for example `httpGet` with `exec`), set the default handler to `null`.
+* New `primaryProcessing.initContainer.resources` and `fullProcessing.initContainer.resources` values for the `pre-start-models` init container, which had a hardcoded `cpu: 1` request. The default is still `cpu: 1`. Set it to `null` for no resources.
 * New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
 
 ### Fixes

@@ -50,9 +50,10 @@ spec:
             {{- end }}
             {{- include "ingestionWorker.commonEnv" . | nindent 12 }}
             {{ include "batchJobs.commonEnv" . | nindent 12 }}
+          {{- with (.Values.fullProcessing.initContainer | default dict).resources }}
           resources:
-            requests:
-              cpu: 1
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: vllm-report-usage
               mountPath: /nonexistent
