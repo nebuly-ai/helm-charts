@@ -2102,6 +2102,14 @@ loki:
         cpu: 500m
         memory: 512Mi
   gateway:
+    # -- The gateway pods have a required anti-affinity on the node hostname, so a
+    # new pod cannot start on the node of the old one. Remove the old pod first,
+    # so that upgrades do not hang on single-node clusters.
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
     resources:
       requests:
         cpu: 50m
