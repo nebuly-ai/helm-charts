@@ -44,7 +44,7 @@ spec:
           image: "{{ .Values.ingestionWorker.image.repository }}:{{ .Values.ingestionWorker.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.ingestionWorker.image.pullPolicy }}
           env:
-            {{- include "ingestionWorker.commonEnv" . | nindent 12 }}
+            {{- include "ingestionWorker.commonEnv" (merge (dict "otelServiceName" "nebuly-ingestion-worker") .) | nindent 12 }}
             {{- include "ingestionWorker.modelProviderEnv" . | nindent 12 }}
           resources:
             {{- toYaml .Values.ingestionWorker.resources | nindent 12 }}
@@ -81,7 +81,7 @@ spec:
           image: "{{ .Values.ingestionWorker.image.repository }}:{{ .Values.ingestionWorker.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.ingestionWorker.image.pullPolicy }}
           env:
-            {{- include "ingestionWorker.commonEnv" . | nindent 12 }}
+            {{- include "ingestionWorker.commonEnv" (merge (dict "otelServiceName" "nebuly-ingestion-worker") .) | nindent 12 }}
             {{- include "ingestionWorker.modelProviderEnv" . | nindent 12 }}
           {{- with .Values.ingestionWorker.livenessProbe }}
           livenessProbe:

@@ -34,6 +34,7 @@
 * `bootstrap-gcp`: `cert-manager.enabled: false` was ignored and cert-manager was always installed. It is now honored. If your values set it to false, cert-manager is removed on upgrade: remove the setting to keep it.
 
 ### Changed defaults
+* The processing jobs report to OpenTelemetry as `nebuly-ingestion-worker-jobs` (`OTEL_SERVICE_NAME`), the name their code already uses for traces and profiles, instead of `nebuly-ingestion-worker`. This applies to every CronJob and Job that runs the ingestion worker or inference image (process-all, the reprocessing and reset jobs, data retention, clean topics and monitoring) and to the full-processing Deployment. The ingestion worker Deployment keeps `nebuly-ingestion-worker`. Their metrics, and their logs in log collectors that read the variable, such as the Datadog agent, are no longer mixed with those of the ingestion worker.
 * The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
 * The ingestion worker liveness probe has a 10s timeout instead of the 1s Kubernetes default. Its health check takes about half a second, and longer on a busy node, which caused restarts.
 * Every container now requests CPU and memory, except the GPU processing containers, whose memory depends on the install. The values come from the usage of running installs. Clusters that size pods from their requests, such as GKE Autopilot, otherwise apply large defaults.
