@@ -69,7 +69,7 @@ spec:
                   value: {{ .Values.clickhouse.backups.restore.backupName | quote }}
               {{- with .Values.clickhouse.backups.jobResources }}
               resources:
-                {{- include "nebuly-platform.resources" . | nindent 16 }}
+                {{- toYaml . | nindent 16 }}
               {{- end }}
               volumeMounts:
                 - name: clickhouse-backup-cron

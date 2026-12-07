@@ -71,7 +71,7 @@ spec:
               port: http
           {{- with .Values.telemetry.alloy.resources }}
           resources:
-            {{- include "nebuly-platform.resources" . | nindent 12 }}
+            {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
             - name: config

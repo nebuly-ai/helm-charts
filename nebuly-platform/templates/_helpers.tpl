@@ -662,38 +662,3 @@ Params: root, job (optional).
 ttlSecondsAfterFinished: {{ $value }}
 {{- end -}}
 {{- end -}}
-
-{{/*
-Converts a Kubernetes quantity (for example 500m, 1, 256Mi, 2G) to a number, as a string.
-*/}}
-{{- define "nebuly-platform.quantityToNumber" -}}
-{{- $q := toString . -}}
-{{- $num := regexFind "^[0-9]*\\.?[0-9]+(e[0-9]+)?" $q -}}
-{{- $suffix := trimPrefix $num $q -}}
-{{- $multipliers := dict "" 1.0 "m" 0.001 "k" 1000.0 "M" 1000000.0 "G" 1000000000.0 "T" 1000000000000.0 "Ki" 1024.0 "Mi" 1048576.0 "Gi" 1073741824.0 "Ti" 1099511627776.0 -}}
-{{- if not (hasKey $multipliers $suffix) -}}
-{{- fail (printf "unsupported resource quantity %q" $q) -}}
-{{- end -}}
-{{- mulf (float64 $num) (get $multipliers $suffix) -}}
-{{- end -}}
-
-{{/*
-Renders container resources. A CPU or memory request larger than the limit set for the same
-resource is lowered to the limit, so that a default request cannot exceed a limit set in the
-values.
-*/}}
-{{- define "nebuly-platform.resources" -}}
-{{- $resources := deepCopy (. | default dict) -}}
-{{- $requests := $resources.requests | default dict -}}
-{{- $limits := $resources.limits | default dict -}}
-{{- range $name := list "cpu" "memory" -}}
-{{- $request := get $requests $name -}}
-{{- $limit := get $limits $name -}}
-{{- if and $request $limit -}}
-{{- if gt (float64 (include "nebuly-platform.quantityToNumber" $request)) (float64 (include "nebuly-platform.quantityToNumber" $limit)) -}}
-{{- $_ := set $requests $name $limit -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- toYaml $resources -}}
-{{- end -}}

@@ -15,7 +15,7 @@ spec:
     {{- with (get $entityOperator $name | default dict).resources }}
     {{ $name }}:
       resources:
-        {{- include "nebuly-platform.resources" . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
     {{- else }}
     {{ $name }}: {}
     {{- end }}

@@ -107,7 +107,7 @@ spec:
             {{- toYaml .Values.aiModels.sync.env | nindent 12 }}
             {{ end }}
           resources:
-            {{- include "nebuly-platform.resources" .Values.aiModels.sync.resources | nindent 12 }}
+            {{- toYaml .Values.aiModels.sync.resources | nindent 12 }}
           {{- if or $ephemeral.enabled .Values.aiModels.sync.volumeMounts }}
           volumeMounts:
             {{- if $ephemeral.enabled }}

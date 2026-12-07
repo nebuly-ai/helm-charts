@@ -127,7 +127,7 @@ spec:
                 # {shard} macro defined by clickhouse-operator
               {{- with .Values.clickhouse.backups.resources }}
               resources:
-                {{- include "nebuly-platform.resources" . | nindent 16 }}
+                {{- toYaml . | nindent 16 }}
               {{- end }}
               ports:
                 # require to avoid double scraping clickhouse and clickhouse-backup containers
@@ -150,7 +150,7 @@ spec:
                   value: {{ .Values.clickhouse.databaseName }}
               {{- with .Values.clickhouse.resources }}
               resources:
-                {{- include "nebuly-platform.resources" . | nindent 16 }}
+                {{ toYaml . | nindent 16 }}
               {{- end }}
               volumeMounts:
                 - name: data
