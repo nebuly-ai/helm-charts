@@ -18,3 +18,11 @@ tests:
     template: charts/secrets-store-csi-driver-provider-gcp/templates/daemonset.yaml
     asserts:
       - isKind: {of: DaemonSet}
+
+  - it: installs cert-manager
+    template: charts/cert-manager/templates/deployment.yaml
+    asserts:
+      - isKind: {of: Deployment}
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-election-namespace=kube-system

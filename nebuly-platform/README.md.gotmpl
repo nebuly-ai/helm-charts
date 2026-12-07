@@ -59,6 +59,43 @@ helm install oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
   -f values.yaml
 ```
 
+## GKE Autopilot
+
+The chart runs on GKE Autopilot 1.30.2-gke.1394000 or later with the values in
+[`values-gke-autopilot.yaml`](./values-gke-autopilot.yaml), passed before your own values file.
+The file is also in the chart package: `helm pull oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform --untar`.
+
+```bash
+helm install nebuly oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+  --namespace nebuly \
+  -f values-gke-autopilot.yaml \
+  -f values.yaml
+```
+
+The file:
+
+* runs the processing jobs on one NVIDIA L4 GPU, selected with `cloud.google.com/gke-accelerator`, and puts the
+  NVIDIA libraries that Autopilot mounts on `LD_LIBRARY_PATH`;
+* downloads the models of the sync Job to a generic ephemeral volume, since Autopilot limits the ephemeral storage
+  of general-purpose pods to 10Gi;
+* uses the `standard-rwo` StorageClass for ClickHouse and Keeper, and spreads them across zones;
+* lets Alloy run on GPU and compute-class nodes, with a namespaced Role;
+* removes the pod anti-affinity of Loki and its gateway, which Autopilot rejects below 500m CPU.
+
+On Autopilot:
+
+* Install `bootstrap-gcp` as its own release with its [`values-gke-autopilot.yaml`](../bootstrap-gcp/values-gke-autopilot.yaml),
+  and keep `bootstrap-gcp.enabled` false here. Autopilot rejects the privileged DaemonSets of the GPU operator and the
+  Secrets Store CSI driver, and installs the GPU drivers itself.
+* To mount secrets from Secret Manager, enable the [Secret Manager add-on](https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component).
+  Use `provider: gke` in your `SecretProviderClass`, and the `secrets-store-gke.csi.k8s.io` driver in the CSI volumes of
+  your values instead of `secrets-store.csi.k8s.io`.
+* For more GPUs, raise `nvidia.com/gpu` in both `primaryProcessing.resources.requests` and `limits`, and the memory
+  with them.
+* To select a GKE `ComputeClass` instead of the accelerator, for example to fall back to Spot capacity, create the
+  ComputeClass before installing the chart and replace the `nodeSelector`. Helm applies unknown kinds after the
+  workloads, so a ComputeClass in `extraObjects` does not exist yet when the CronJob is created on a first install.
+
 ## Exposing the services to the Internet
 
 To expose the Platform services to the Internet, you need to specify the Ingress configurations of each

@@ -56,6 +56,43 @@ helm install oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
   -f values.yaml
 ```
 
+## GKE Autopilot
+
+The chart runs on GKE Autopilot 1.30.2-gke.1394000 or later with the values in
+[`values-gke-autopilot.yaml`](./values-gke-autopilot.yaml), passed before your own values file.
+The file is also in the chart package: `helm pull oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform --untar`.
+
+```bash
+helm install nebuly oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+  --namespace nebuly \
+  -f values-gke-autopilot.yaml \
+  -f values.yaml
+```
+
+The file:
+
+* runs the processing jobs on one NVIDIA L4 GPU, selected with `cloud.google.com/gke-accelerator`, and puts the
+  NVIDIA libraries that Autopilot mounts on `LD_LIBRARY_PATH`;
+* downloads the models of the sync Job to a generic ephemeral volume, since Autopilot limits the ephemeral storage
+  of general-purpose pods to 10Gi;
+* uses the `standard-rwo` StorageClass for ClickHouse and Keeper, and spreads them across zones;
+* lets Alloy run on GPU and compute-class nodes, with a namespaced Role;
+* removes the pod anti-affinity of Loki and its gateway, which Autopilot rejects below 500m CPU.
+
+On Autopilot:
+
+* Install `bootstrap-gcp` as its own release with its [`values-gke-autopilot.yaml`](../bootstrap-gcp/values-gke-autopilot.yaml),
+  and keep `bootstrap-gcp.enabled` false here. Autopilot rejects the privileged DaemonSets of the GPU operator and the
+  Secrets Store CSI driver, and installs the GPU drivers itself.
+* To mount secrets from Secret Manager, enable the [Secret Manager add-on](https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component).
+  Use `provider: gke` in your `SecretProviderClass`, and the `secrets-store-gke.csi.k8s.io` driver in the CSI volumes of
+  your values instead of `secrets-store.csi.k8s.io`.
+* For more GPUs, raise `nvidia.com/gpu` in both `primaryProcessing.resources.requests` and `limits`, and the memory
+  with them.
+* To select a GKE `ComputeClass` instead of the accelerator, for example to fall back to Spot capacity, create the
+  ComputeClass before installing the chart and replace the `nodeSelector`. Helm applies unknown kinds after the
+  workloads, so a ComputeClass in `extraObjects` does not exist yet when the CronJob is created on a first install.
+
 ## Exposing the services to the Internet
 
 To expose the Platform services to the Internet, you need to specify the Ingress configurations of each
@@ -172,7 +209,7 @@ The command removes all the Kubernetes components associated with the chart and 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| aiModels | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""}},"azure":{"managedIdentityClientId":"","storageAccountName":"","storageContainerName":"","tenantId":""},"azureml":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"resourceGroup":"","subscriptionId":"","tenantId":"","workspace":""},"gcp":{"bucketName":"","projectName":""},"modelClassifier":{"name":"decision-classifier","version":"1"},"modelEmbedding":{"name":"embedding","version":"2"},"modelEnrichSegmentation":{"name":"enrich-segmentation","version":"2"},"modelInferenceInteractions":{"name":"interaction-analyzer-7b-v2","version":"47"},"modelPiiRemoval":{"name":"pii-removal","version":"14"},"modelSegmentation":{"name":"segmentation","version":"1"},"modelTierAssignment":{"name":"tier-assignor","version":"1"},"registry":"","sync":{"affinity":{},"enabled":false,"env":{},"ephemeralVolume":{"enabled":false,"size":"128Gi","storageClassName":""},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-models-sync","tag":"v0.4.3"},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"podSecurityContext":{"runAsNonRoot":true},"resources":{"limits":{"memory":"18Gi"},"requests":{"cpu":"250m","memory":"4Gi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"source":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""}},"tolerations":[],"volumeMounts":[],"volumes":[]}}` | Settings of the AI models used for inference. |
+| aiModels | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""}},"azure":{"managedIdentityClientId":"","storageAccountName":"","storageContainerName":"","tenantId":""},"azureml":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"resourceGroup":"","subscriptionId":"","tenantId":"","workspace":""},"gcp":{"bucketName":"","projectName":""},"modelClassifier":{"name":"decision-classifier","version":"1"},"modelEmbedding":{"name":"embedding","version":"2"},"modelEnrichSegmentation":{"name":"enrich-segmentation","version":"2"},"modelInferenceInteractions":{"name":"interaction-analyzer-7b-v2","version":"47"},"modelPiiRemoval":{"name":"pii-removal","version":"14"},"modelSegmentation":{"name":"segmentation","version":"1"},"modelTierAssignment":{"name":"tier-assignor","version":"1"},"registry":"","sync":{"affinity":{},"enabled":false,"env":[],"ephemeralVolume":{"enabled":false,"size":"128Gi","storageClassName":""},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-models-sync","tag":"v0.4.3"},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"podSecurityContext":{"runAsNonRoot":true},"resources":{"limits":{"memory":"18Gi"},"requests":{"cpu":"250m","memory":"4Gi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"source":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""}},"tolerations":[],"volumeMounts":[],"volumes":[]}}` | Settings of the AI models used for inference. |
 | aiModels.aws | object | - | Config of the AWS S3 model registry. |
 | aiModels.aws.bucketName | string | `""` | The name of the AWS S3 bucket. |
 | aiModels.aws.endpointUrl | string | `""` | Optional AWS S3 endpoint URL. The URL should not include the bucket name. Example: "https://my-domain.com:9444" |
@@ -200,7 +237,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | aiModels.registry | string | `""` | The kind of registry used to store the AI models. Available values are: "azure_ml", "aws_s3", "azure_storage", "gcp_bucket" |
 | aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. |
 | aiModels.sync.enabled | bool | `false` | Enable or disable the Sync Job. Default is false for compatibility reasons. |
-| aiModels.sync.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| aiModels.sync.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | aiModels.sync.ephemeralVolume | object | - | Store the downloaded models on a generic ephemeral volume mounted on `/tmp`, instead of the node disk. Use it where the node ephemeral storage of a pod is limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod. |
 | aiModels.sync.ephemeralVolume.enabled | bool | `false` | If True, mount the ephemeral volume. The pod also gets `fsGroup: 1000`, unless `podSecurityContext` sets one. |
 | aiModels.sync.ephemeralVolume.size | string | `"128Gi"` | Size of the volume. It must hold the largest model. |
@@ -520,9 +557,9 @@ The command removes all the Kubernetes components associated with the chart and 
 | frontend.v2.rootUrl | string | `""` | Public URL of the legacy v1 frontend. If empty, defaults to https://v2.<first frontend ingress host>. |
 | frontend.volumeMounts | list | `[]` |  |
 | frontend.volumes | list | `[]` |  |
-| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":{},"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
+| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":[],"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
 | fullProcessing.enabled | bool | `false` | If true, replaces the processing CronJobs with an always running Deployment. |
-| fullProcessing.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| fullProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | fullProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
 | fullProcessing.initContainer | object | - | Settings of the `pre-start-models` init container, which downloads the AI models before the full-processing container starts. |
 | fullProcessing.initContainer.resources | object | `{"requests":{"cpu":1}}` | Resources of the init container. It runs before the GPU container, so the pod requests the larger of the two. Set to `null` for no resources. |
@@ -540,7 +577,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | ingestion.generateDbEvents.enabled | bool | `false` | If True, deploy a CronJob to generate DB events. The CronJob is suspended and configured to never run on schedule; it must be manually triggered. |
 | ingestionWorker.affinity | object | `{}` |  |
 | ingestionWorker.deploymentStrategy.type | string | `"Recreate"` |  |
-| ingestionWorker.env | object | `{}` | Example: - name: MY_ENV_VAR   value: "my-value" |
+| ingestionWorker.env | list | `[]` | Example: - name: MY_ENV_VAR   value: "my-value" |
 | ingestionWorker.fullnameOverride | string | `""` |  |
 | ingestionWorker.healthCheckPath | string | `""` | Example: /mnt/health-check/healthy.timestamp |
 | ingestionWorker.image.pullPolicy | string | `"IfNotPresent"` |  |
@@ -685,7 +722,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | monitoring | object | - | Settings related to the Monitoring CronJob. |
 | monitoring.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | monitoring.customerName | string | `""` | The name of the customer displayed in the monitoring alerts. |
-| monitoring.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| monitoring.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | monitoring.excludeJobs | string | `""` | Comma-separated list of job names to be excluded from monitoring. |
 | monitoring.includeJobs | string | `""` | Comma-separated list of job names to be included in monitoring. |
 | monitoring.proxyUrl | string | `""` | The URL of the proxy to use for sending alerts. |
@@ -710,7 +747,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
 | primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
-| primaryProcessing.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| primaryProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | primaryProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
 | primaryProcessing.initContainer | object | - | Settings of the `pre-start-models` init container, which downloads the AI models before the primary processing container starts. |
 | primaryProcessing.initContainer.resources | object | `{"requests":{"cpu":1}}` | Resources of the init container. It runs before the GPU container, so the pod requests the larger of the two. Set to `null` for no resources. |

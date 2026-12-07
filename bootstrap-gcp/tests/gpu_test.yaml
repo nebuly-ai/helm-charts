@@ -17,6 +17,13 @@ tests:
       - equal: {path: "spec.template.spec.initContainers[0].image", value: "cos-nvidia-installer:fixed"}
       - equal: {path: "spec.template.spec.initContainers[0].imagePullPolicy", value: Never}
 
+  - it: skips the driver installer when disabled
+    template: nvidia-coreos-drivers.yaml
+    set:
+      nvidiaDriverInstaller.enabled: false
+    asserts:
+      - hasDocuments: {count: 0}
+
   - it: skips nodes where GKE already manages the GPU driver
     template: nvidia-coreos-drivers.yaml
     asserts:

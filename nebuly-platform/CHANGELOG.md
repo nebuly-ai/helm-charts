@@ -24,10 +24,14 @@
 * New resource values for containers that had fixed or no resources: `frontend.v2.initContainer.resources` (the `populate-env-json` init container), `clickhouse.backups.resources` (the `clickhouse-backup` sidecar), `clickhouse.backups.jobResources` (the backup and restore CronJobs), and `kafka.entityOperator.topicOperator.resources` and `kafka.entityOperator.userOperator.resources`. Set a value to `null` for no resources.
 * New `aiModels.sync.ephemeralVolume` value (`enabled`, `size`, `storageClassName`). When enabled, the models sync Job downloads the models to a generic ephemeral volume mounted on `/tmp` instead of the node disk, for clusters that limit the node ephemeral storage of a pod, such as GKE Autopilot (10Gi). The pod also gets `fsGroup: 1000` unless `aiModels.sync.podSecurityContext` sets one.
 * New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
+* GKE Autopilot support. The chart ships `values-gke-autopilot.yaml`, to pass before your own values file: it runs the processing jobs on an NVIDIA L4 GPU with the NVIDIA libraries on `LD_LIBRARY_PATH`, downloads the synced models to an ephemeral volume, uses `standard-rwo` for ClickHouse and Keeper and spreads them across zones, lets Alloy run on GPU and compute-class nodes, and removes the pod anti-affinity of Loki and its gateway. See the GKE Autopilot section of the README.
+* `bootstrap-gcp` 0.4.0 ships its own `values-gke-autopilot.yaml`, and has new values: `nvidiaDriverInstaller.enabled` (default `true`) for the COS NVIDIA driver installer DaemonSet, and `secrets-store-csi-driver-provider-gcp.enabled` (default `true`) for the GCP provider of the Secrets Store CSI driver.
 
 ### Fixes
 * `frontend.podAnnotations` rendered at the wrong indentation, which produced invalid frontend Deployments.
 * Setting `clickhouse.keeper.affinity` or `clickhouse.keeper.tolerations` made the chart fail to render (`YAML parse error on templates/ch_keeper.yaml`). They are now applied to the Keeper pods.
+* Setting `primaryProcessing.env`, `fullProcessing.env`, `ingestionWorker.env`, `monitoring.env` or `aiModels.sync.env` printed `cannot overwrite table with non table`, because their defaults were maps. The defaults are now empty lists. The rendered manifests do not change.
+* `bootstrap-gcp`: `cert-manager.enabled: false` was ignored and cert-manager was always installed. It is now honored. If your values set it to false, cert-manager is removed on upgrade: remove the setting to keep it.
 
 ### Changed defaults
 * The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
