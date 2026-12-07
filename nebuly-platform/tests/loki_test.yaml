@@ -11,6 +11,8 @@ templates:
   - charts/loki/templates/config.yaml
   - charts/loki/templates/monolithic/workload.yaml
   - charts/loki/templates/validate.yaml
+  - charts/loki/templates/gateway/deployment.yaml
+  - charts/loki/templates/gateway/configmap.yaml
 tests:
   - it: stores logs on the Loki volume by default
     template: charts/loki/templates/config.yaml
@@ -65,3 +67,16 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "Cannot run more than 1 Monolithic replica without an object storage backend"
+
+  - it: removes the old gateway pod before starting the new one, so upgrades work on one node
+    template: charts/loki/templates/gateway/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
+      - exists:
+          path: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution
