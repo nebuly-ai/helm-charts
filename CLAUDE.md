@@ -108,7 +108,9 @@ If `minikube` is not installed, do not skip the test: ask the user to install it
     --from-file=.dockerconfigjson="$(git rev-parse --show-toplevel)/dockerconfig.json"
   ```
 
-  Add `--set 'imagePullSecrets[0].name=ghcr-pull'` to `helm install`, `helm upgrade` and `helm template`. For test pods that the chart does not render, also attach the secret to the default service account: `kubectl -n <ns> patch serviceaccount default -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'`. If the file is missing, ask the user for it instead of skipping the test. Never print, copy or log its contents.
+  Add `--set 'imagePullSecrets[0].name=ghcr-pull'` to `helm install`, `helm upgrade` and `helm template`.
+  For test pods that the chart does not render, also attach the secret to the default service account: `kubectl -n <ns> patch serviceaccount default -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'`.
+  If the file is missing, ask the user for it instead of skipping the test. Never print, copy or log its contents.
 - **Test the upgrade, not only a fresh install.** Install what `main` renders (from a `git worktree` of `origin/main`), write some data, apply the branch, and check that the workloads become ready and the data is still there. Then test a fresh install of the branch too.
 - **Install only what the change touches.** The whole chart needs external services. Install the affected subchart with the chart's values (`yq '.loki' values.yaml`), or apply the affected templates with `helm template -s`, plus test pods that stand in for the platform.
 - **Run the same queries the product runs.** Read the calling code in the other repositories (for example `nebuly-backend`) and repeat its requests, rather than only checking that pods are running.
