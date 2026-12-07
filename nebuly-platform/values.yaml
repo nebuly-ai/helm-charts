@@ -469,7 +469,7 @@ ingestionWorker:
   # -- Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
   fullnameOverride: ""
 
@@ -720,7 +720,7 @@ aiModels:
     # Example:
     # - name: MY_ENV_VAR
     #   value: "my-value"
-    env: { }
+    env: [ ]
     podSecurityContext:
       runAsNonRoot: true
     # -- Additional volumes
@@ -805,7 +805,7 @@ fullProcessing:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
   # Additional volumes
   volumes: [ ]
@@ -874,7 +874,7 @@ primaryProcessing:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
@@ -981,7 +981,7 @@ monitoring:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
     
   image:

@@ -1,0 +1,30 @@
+# Values for installing bootstrap-gcp on a GKE Autopilot cluster.
+#
+#   helm install nebuly-bootstrap oci://ghcr.io/nebuly-ai/helm-charts/bootstrap-gcp \
+#     --namespace nebuly-bootstrap --create-namespace \
+#     -f values-gke-autopilot.yaml
+#
+# Autopilot rejects privileged DaemonSets and any change to kube-system, and it installs
+# the NVIDIA GPU drivers itself. This file turns off everything that needs either, and
+# keeps Traefik and cert-manager.
+
+# GKE Autopilot installs the GPU drivers on GPU nodes.
+nvidiaDriverInstaller:
+  enabled: false
+gpu-operator:
+  enabled: false
+
+# The Secrets Store CSI driver and its GCP provider are privileged DaemonSets.
+# Enable the GKE Secret Manager add-on instead: it runs a managed CSI driver
+# with the `gke` provider.
+secrets-store-csi-driver:
+  enabled: false
+secrets-store-csi-driver-provider-gcp:
+  enabled: false
+
+cert-manager:
+  global:
+    leaderElection:
+      # Autopilot denies writes to kube-system, where cert-manager keeps its leader
+      # election lease by default. Set it to the namespace of this release.
+      namespace: nebuly-bootstrap
