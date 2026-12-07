@@ -87,6 +87,7 @@
 {{/* ClickHouse */}}
 {{- if .Values.clickhouse.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.replicas" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.clickhouse.operatorCredentials" .) -}}
 {{- if .Values.clickhouse.backups.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.remoteStorage" .) -}}
 {{- if eq .Values.clickhouse.backups.remoteStorage "aws_s3" -}}
@@ -479,6 +480,14 @@ values: ingestion.generateDbEvents.endDate
 {{- if and (gt (int .Values.clickhouse.replicas) 1) (not .Values.clickhouse.keeper.enabled) -}}
 values: clickhouse.replicas
   `replicas` should be 1 when `clickhouse.keeper.enabled` is false
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.clickhouse.operatorCredentials" -}}
+{{- $secret := (index .Values "altinity-clickhouse-operator").secret -}}
+{{- if and .Values.clickhouse.operatorCredentials.createSecret (or (empty $secret.username) (empty $secret.password)) -}}
+values: altinity-clickhouse-operator.secret
+  `username` and `password` are required when `clickhouse.operatorCredentials.createSecret` is true
 {{- end -}}
 {{- end -}}
 

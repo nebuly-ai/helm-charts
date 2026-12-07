@@ -1,0 +1,111 @@
+suite: clickhouse operator credentials
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ch-operator_secret.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/Deployment-clickhouse-operator.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/Secret-clickhouse-operator.yaml
+  # Included by the Deployment for its checksum annotations.
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-confd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-configd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-templatesd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-usersd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-keeper-operator-confd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-keeper-operator-configd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-keeper-operator-templatesd-files.yaml
+  - charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-keeper-operator-usersd-files.yaml
+tests:
+  - it: does not render the credentials secret when clickhouse is disabled
+    template: ch-operator_secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the credentials secret with the operator chart credentials
+    template: ch-operator_secret.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: clickhouse-operator-credentials
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+      - equal:
+          path: stringData.username
+          value: clickhouse_operator
+      - equal:
+          path: stringData.password
+          value: clickhouse_operator_password
+
+  - it: uses custom operator credentials
+    template: ch-operator_secret.yaml
+    set:
+      clickhouse.enabled: true
+      altinity-clickhouse-operator.secret.username: custom-user
+      altinity-clickhouse-operator.secret.password: custom-password
+    asserts:
+      - equal:
+          path: stringData.username
+          value: custom-user
+      - equal:
+          path: stringData.password
+          value: custom-password
+
+  - it: does not render the credentials secret when createSecret is false
+    template: ch-operator_secret.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.operatorCredentials.createSecret: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the operator chart secret
+    template: charts/altinity-clickhouse-operator/templates/generated/Secret-clickhouse-operator.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: points the operator at the credentials secret
+    template: charts/altinity-clickhouse-operator/templates/generated/ConfigMap-etc-clickhouse-operator-files.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "secret:\\n\\s+name: clickhouse-operator-credentials\\n"
+
+  - it: keeps the operator and the metrics exporter from starting without the credentials secret
+    template: charts/altinity-clickhouse-operator/templates/generated/Deployment-clickhouse-operator.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CHOP_CREDENTIALS_SECRET_READY
+            valueFrom:
+              secretKeyRef:
+                name: clickhouse-operator-credentials
+                key: password
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: CHOP_CREDENTIALS_SECRET_READY
+            valueFrom:
+              secretKeyRef:
+                name: clickhouse-operator-credentials
+                key: password
