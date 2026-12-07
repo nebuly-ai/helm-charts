@@ -116,6 +116,7 @@ tests:
           value:
             requests:
               cpu: 500m
+              memory: 768Mi
             limits:
               memory: 2Gi
       - equal:

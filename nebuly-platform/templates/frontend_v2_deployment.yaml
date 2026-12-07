@@ -41,6 +41,10 @@ spec:
           command: [ "/bin/sh", "-c" ]
           args:
             - sed "s/\${GIT_REF}/$GIT_REF/g" /env.json > /output/env.json
+          {{- with (.Values.frontend.v2.initContainer | default dict).resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: config
               mountPath: /env.json

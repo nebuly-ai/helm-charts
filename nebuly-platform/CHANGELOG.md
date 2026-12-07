@@ -21,6 +21,8 @@
 * New `backend.openapiEnabled` value (default `false`) to serve the backend OpenAPI schema and docs.
 * The backend and ingestion worker probes are now values: `backend.startupProbe`, `backend.livenessProbe`, `backend.readinessProbe` and `ingestionWorker.livenessProbe`. To replace a probe handler (for example `httpGet` with `exec`), set the default handler to `null`.
 * New `primaryProcessing.initContainer.resources` and `fullProcessing.initContainer.resources` values for the `pre-start-models` init container, which had a hardcoded `cpu: 1` request. The default is still `cpu: 1`. Set it to `null` for no resources.
+* New resource values for containers that had fixed or no resources: `frontend.v2.initContainer.resources` (the `populate-env-json` init container), `clickhouse.backups.resources` (the `clickhouse-backup` sidecar), `clickhouse.backups.jobResources` (the backup and restore CronJobs), and `kafka.entityOperator.topicOperator.resources` and `kafka.entityOperator.userOperator.resources`. Set a value to `null` for no resources.
+* New `aiModels.sync.ephemeralVolume` value (`enabled`, `size`, `storageClassName`). When enabled, the models sync Job downloads the models to a generic ephemeral volume mounted on `/tmp` instead of the node disk, for clusters that limit the node ephemeral storage of a pod, such as GKE Autopilot (10Gi). The pod also gets `fsGroup: 1000` unless `aiModels.sync.podSecurityContext` sets one.
 * New `clickhouse.topologySpreadConstraints` and `clickhouse.keeper.topologySpreadConstraints` values, for example to spread the ClickHouse and Keeper replicas across zones. They are rendered as templates, so the label selector can use `{{ include "clickhouse.fullname" . }}`.
 
 ### Fixes
@@ -30,6 +32,11 @@
 ### Changed defaults
 * The backend has a startup probe (`/healthz`, every 10s, up to 6 minutes), so liveness checks only start once the backend is up. Before, a backend that took longer than about 75 seconds to start was restarted.
 * The ingestion worker liveness probe has a 10s timeout instead of the 1s Kubernetes default. Its health check takes about half a second, and longer on a busy node, which caused restarts.
+* Every container now requests CPU and memory, except the GPU processing containers, whose memory depends on the install. The values come from the usage of running installs. Clusters that size pods from their requests, such as GKE Autopilot, otherwise apply large defaults.
+  * Lower memory requests for containers that had a memory limit but no request, where Kubernetes used the limit as the request: backend and its migrations init container `768Mi` (was `1024Mi`), backend scheduler `1Gi` (was `2Gi`), event ingestion `128Mi` (was `256Mi`), frontend `128Mi` (was `150Mi`), monitoring and the ClickHouse system log cleanup `256Mi` (was `512Mi`), and Keeper `512Mi` (was `4Gi`). The memory limits are unchanged.
+  * New CPU requests: ClickHouse `1`, Keeper `100m`, models sync `250m`.
+  * New requests for the containers that had no resources: Alloy, the `clickhouse-backup` sidecar and the backup CronJobs, the Kafka topic and user operators, the OpenTelemetry collector, the ClickHouse operator and its metrics exporter and CRD install Job, and the Loki rules sidecar and exporters. They have no limits.
+  * The new requests are merged with the resources set in your values. If your values set a memory or CPU limit lower than one of the new default requests, for example `backend.resources.limits.memory: 512Mi`, also set the request to at most the limit. Otherwise Kubernetes rejects the pods.
 
 ### Deprecations
 * `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are deprecated but still honored when set: the collector is disabled if either `telemetry.promtail.enabled` or `telemetry.alloy.enabled` is false, and logs are sent to Nebuly if either `sendLogs` is true. Move them to `telemetry.alloy.*`. `telemetry.promtail.image` is no longer used: set `telemetry.alloy.image` instead.
@@ -47,7 +54,7 @@ Upgrade steps:
 2. Upgrade the chart.
 3. Delete the leftover MinIO volumes: `kubectl delete pvc -n <namespace> export-0-<release>-minio-0 export-1-<release>-minio-0`.
 
-The upgrade also rolls out the backend and ingestion worker Deployments because of the probe changes, and the log collector, as Alloy replaces Promtail. It restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. The passwords keep the values they have today, so they need no upgrade step. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
+The upgrade also rolls out the backend and ingestion worker Deployments because of the probe changes, the log collector, as Alloy replaces Promtail, and every workload whose resource requests changed. With all components enabled, the platform reserves about the same memory as before (about 1.4Gi less for the backend, scheduler, event ingestion and frontends, 1.4Gi more for the containers that had no requests, and 3.5Gi less for each Keeper replica), plus 128Mi on each node for Alloy, and about 1.3 more CPU, mostly for ClickHouse. It restarts the ClickHouse pods once, one replica at a time, because the operator adds the password env vars to them. The passwords keep the values they have today, so they need no upgrade step. After changing a password in the secret, restart ClickHouse and the workloads that read it for the new value to apply.
 
 ## v1.113.0
 

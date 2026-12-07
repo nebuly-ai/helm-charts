@@ -160,9 +160,11 @@ backend:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the backend and of its `migrations` init container.
   resources:
     requests:
       cpu: 50m
+      memory: 768Mi
     limits:
       memory: 1024Mi
 
@@ -182,9 +184,11 @@ backend:
         port: http
       initialDelaySeconds: 10
       periodSeconds: 10
+    # -- Resources of the backend scheduler.
     resources:
       requests:
         cpu: 50m
+        memory: 1Gi
       limits:
         memory: 2048Mi
 
@@ -286,6 +290,14 @@ frontend:
       repository: ghcr.io/nebuly-ai/nebuly-frontend
       pullPolicy: IfNotPresent
       tag: "v1.84.8"
+    # -- Settings of the `populate-env-json` init container of the legacy v1 frontend.
+    # @default -- -
+    initContainer:
+      # -- Resources of the init container. Set to `null` for no resources.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
   podAnnotations: { }
   podLabels: { }
 
@@ -318,9 +330,11 @@ frontend:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the frontend containers (v2 and the legacy v1).
   resources:
     requests:
       cpu: 50m
+      memory: 128Mi
     limits:
       memory: 150Mi
   nodeSelector: { }
@@ -403,9 +417,11 @@ eventIngestion:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the event ingestion container.
   resources:
     requests:
       cpu: 50m
+      memory: 128Mi
     limits:
       memory: 256Mi
   nodeSelector: { }
@@ -670,11 +686,25 @@ aiModels:
       repository: ghcr.io/nebuly-ai/nebuly-models-sync
       pullPolicy: IfNotPresent
       tag: v0.4.3
+    # -- Resources of the models sync container.
     resources:
       requests:
+        cpu: 250m
         memory: 4Gi
       limits:
         memory: 18Gi
+    # -- Store the downloaded models on a generic ephemeral volume mounted on `/tmp`,
+    # instead of the node disk. Use it where the node ephemeral storage of a pod is
+    # limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod.
+    # @default -- -
+    ephemeralVolume:
+      # -- If True, mount the ephemeral volume. The pod also gets `fsGroup: 1000`,
+      # unless `podSecurityContext` sets one.
+      enabled: false
+      # -- Size of the volume. It must hold the largest model.
+      size: 128Gi
+      # -- Storage class of the volume. Empty uses the cluster default.
+      storageClassName: ""
     securityContext:
       runAsNonRoot: true
       allowPrivilegeEscalation: false
@@ -972,9 +1002,11 @@ monitoring:
     runAsNonRoot: true
     fsGroup: 101
 
+  # -- Resources of the monitoring container.
   resources:
     requests:
       cpu: 50m
+      memory: 256Mi
     limits:
       memory: 512Mi
 
@@ -1146,6 +1178,21 @@ kafka:
       requests:
         cpu: 100m
         memory: 1024Mi
+  # Settings of the Strimzi entity operator, which manages the Kafka topics and users.
+  # @default -- -
+  entityOperator:
+    topicOperator:
+      # -- Resources of the topic operator container.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 384Mi
+    userOperator:
+      # -- Resources of the user operator container.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 384Mi
 
   # -- If true, the Kafka clients will use the keep alive feature.
   socketKeepAliveEnabled: true
@@ -1278,7 +1325,10 @@ telemetry:
       # -- Alloy image pull policy.
       pullPolicy: IfNotPresent
     # -- Resources of the Alloy container.
-    resources: {}
+    resources:
+      requests:
+        cpu: 20m
+        memory: 128Mi
     # -- (list) Tolerations of the Alloy pods. Alloy must run on every node with platform pods
     # to collect their logs. When not set, Alloy tolerates the Azure spot taint and the
     # `primaryProcessing.tolerations` and `clickhouse.tolerations`. When set, the list
@@ -1732,6 +1782,18 @@ clickhouse:
   backups:
     # -- If True, enable the backups of the ClickHouse database.
     enabled: false
+    # -- Resources of the `clickhouse-backup` sidecar of the ClickHouse pods. Its memory
+    # grows while a backup runs, so it has no limit by default.
+    resources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
+    # -- Resources of the backup and restore CronJob containers, which call the
+    # `clickhouse-backup` sidecar.
+    jobResources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
     restore:
       # -- If True, enable the backup restore cronjob. The cronjob is configured
       # to never run, so it must be manually triggered.
@@ -1823,8 +1885,10 @@ clickhouse:
     size: 128Gi
     storageClassName: "default"
 
+  # -- Resources of the ClickHouse server container.
   resources:
     requests:
+      cpu: 1
       memory: 13Gi
     limits:
       memory: 13Gi
@@ -1839,7 +1903,12 @@ clickhouse:
       pullPolicy: IfNotPresent
       tag: "26.8.36"
 
+    # -- Resources of the ClickHouse Keeper container. Without a memory request, the
+    # memory limit is also the request.
     resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
       limits:
         memory: 4Gi
 
@@ -1880,6 +1949,26 @@ clickhouse:
     storage:
       size: 32Gi
       storageClassName: "default"
+
+# -- Settings of the Altinity ClickHouse operator subchart, deployed when `clickhouse.enabled`
+# is true. See the [chart values](https://github.com/Altinity/clickhouse-operator/tree/master/deploy/helm/clickhouse-operator).
+# @default -- -
+altinity-clickhouse-operator:
+  operator:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
+  metrics:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+  crdHook:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
 
 # -- Settings for controlling the access to the users interactions stored in the
 #  platform.
@@ -2020,6 +2109,21 @@ loki:
       limits:
         cpu: 500m
         memory: 512Mi
+    metrics:
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+  memcachedExporter:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
+  sidecar:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 128Mi
   # Zero out replica counts of other deployment modes
   backend:
     replicas: 0
@@ -2052,6 +2156,11 @@ collector:
   # -- If True, deploy an OpenTelemetry Collector together with the platform services.
   enabled: true
   mode: deployment
+  # -- Resources of the collector container.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 256Mi
   image:
     repository: "otel/opentelemetry-collector-contrib"
     tag: "0.154.0"

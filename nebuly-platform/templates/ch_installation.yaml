@@ -125,6 +125,10 @@ spec:
                 # - name: RESTORE_DATABASE_MAPPING
                 #   value: "system:system,information_schema:information_schema,default:default,analytics:analytics_restored,analytics-dev:analytics_dev_restored"
                 # {shard} macro defined by clickhouse-operator
+              {{- with .Values.clickhouse.backups.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
               ports:
                 # require to avoid double scraping clickhouse and clickhouse-backup containers
                 - name: backup-rest

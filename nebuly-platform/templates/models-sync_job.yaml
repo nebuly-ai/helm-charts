@@ -36,8 +36,14 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- $ephemeral := (.Values.aiModels.sync.ephemeralVolume | default dict) }}
+      {{- $podSecurityContext := deepCopy (.Values.aiModels.sync.podSecurityContext | default dict) }}
+      {{- if $ephemeral.enabled }}
+      {{- /* The image runs as user 1000: let it write to the volume. */}}
+      {{- $podSecurityContext = merge $podSecurityContext (dict "fsGroup" 1000) }}
+      {{- end }}
       securityContext:
-        {{- toYaml .Values.aiModels.sync.podSecurityContext | nindent 8 }}
+        {{- toYaml $podSecurityContext | nindent 8 }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
@@ -102,13 +108,39 @@ spec:
             {{ end }}
           resources:
             {{- toYaml .Values.aiModels.sync.resources | nindent 12 }}
-          {{- with .Values.aiModels.sync.volumeMounts }}
+          {{- if or $ephemeral.enabled .Values.aiModels.sync.volumeMounts }}
           volumeMounts:
-            {{- toYaml . | nindent 14 }}
+            {{- if $ephemeral.enabled }}
+            # The models are downloaded to a temporary directory before the upload.
+            - name: tmp
+              mountPath: /tmp
+            {{- end }}
+            {{- with .Values.aiModels.sync.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
-      {{- with .Values.aiModels.sync.volumes }}
+      {{- if or $ephemeral.enabled .Values.aiModels.sync.volumes }}
       volumes:
-        {{- toYaml . | nindent 10 }}
+        {{- if $ephemeral.enabled }}
+        - name: tmp
+          ephemeral:
+            volumeClaimTemplate:
+              metadata:
+                labels:
+                  {{- include "modelsSync.labels" . | nindent 18 }}
+              spec:
+                accessModes:
+                  - ReadWriteOnce
+                {{- with $ephemeral.storageClassName }}
+                storageClassName: {{ . | quote }}
+                {{- end }}
+                resources:
+                  requests:
+                    storage: {{ $ephemeral.size | quote }}
+        {{- end }}
+        {{- with .Values.aiModels.sync.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.aiModels.sync.nodeSelector }}
       nodeSelector:

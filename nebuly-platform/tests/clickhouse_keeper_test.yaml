@@ -82,6 +82,9 @@ tests:
       - equal:
           path: spec.templates.podTemplates[0].spec.containers[0].resources
           value:
+            requests:
+              cpu: 100m
+              memory: 512Mi
             limits:
               memory: 1Gi
       - equal:

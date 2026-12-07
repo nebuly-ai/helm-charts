@@ -1,0 +1,287 @@
+suite: container resource defaults
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_deployment.yaml
+  - backend_scheduler_deployment.yaml
+  - event-ingestion_deployment.yaml
+  - frontend_deployment.yaml
+  - frontend_v2_deployment.yaml
+  - frontend_configmap.yaml
+  - monitoring_cronjob.yaml
+  - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+  - ch_installation.yaml
+  - ch-backup_cronjob.yaml
+  - ch-backup_restore_cronjob.yaml
+  - kafka-cluster_main.yaml
+  - models-sync_job.yaml
+tests:
+  # Default requests
+
+  - it: requests memory for the backend and its migrations init container
+    template: backend_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 768Mi
+            limits:
+              memory: 1024Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.requests.memory
+          value: 768Mi
+
+  - it: requests memory for the backend scheduler
+    template: backend_scheduler_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 50m
+            memory: 1Gi
+
+  - it: requests memory for the event ingestion
+    template: event-ingestion_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 50m
+            memory: 128Mi
+
+  - it: requests memory for the legacy v1 frontend
+    template: frontend_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 50m
+            memory: 128Mi
+
+  - it: requests resources for the v2 frontend and its init container
+    template: frontend_v2_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 50m
+            memory: 128Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+
+  - it: sets no frontend init container resources when null
+    template: frontend_v2_deployment.yaml
+    set:
+      frontend.v2.initContainer.resources: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers[0].resources
+
+  - it: requests memory for the monitoring CronJob
+    template: monitoring_cronjob.yaml
+    set:
+      monitoring.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 50m
+            memory: 256Mi
+
+  - it: requests memory for the system log cleanup CronJob
+    template: cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+
+  - it: requests CPU for ClickHouse and resources for the backup sidecar
+    template: ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name == "clickhouse")].resources
+          value:
+            requests:
+              cpu: 1
+              memory: 13Gi
+            limits:
+              memory: 13Gi
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name == "clickhouse-backup")].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+
+  - it: applies the configured backup sidecar resources
+    template: ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+      clickhouse.backups.resources: null
+    asserts:
+      - notExists:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name == "clickhouse-backup")].resources
+
+  - it: requests resources for the backup CronJob
+    template: ch-backup_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+
+  - it: applies the configured job resources to the restore CronJob
+    template: ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups.restore.enabled: true
+      clickhouse.backups.jobResources:
+        requests:
+          memory: 256Mi
+        limits:
+          memory: 256Mi
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 256Mi
+            limits:
+              memory: 256Mi
+
+  - it: requests resources for the Kafka topic and user operators
+    template: kafka-cluster_main.yaml
+    asserts:
+      - equal:
+          path: spec.entityOperator
+          value:
+            userOperator:
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 384Mi
+            topicOperator:
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 384Mi
+
+  - it: keeps the Kafka topic and user operators enabled without resources
+    template: kafka-cluster_main.yaml
+    set:
+      kafka.entityOperator.userOperator.resources: null
+      kafka.entityOperator.topicOperator.resources: null
+    asserts:
+      - equal:
+          path: spec.entityOperator
+          value:
+            userOperator: {}
+            topicOperator: {}
+
+  # Models sync
+
+  - it: requests CPU for the models sync and has no ephemeral volume by default
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value:
+            cpu: 250m
+            memory: 4Gi
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - notExists:
+          path: spec.template.spec.securityContext.fsGroup
+
+  - it: mounts an ephemeral volume on /tmp when enabled
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.ephemeralVolume.enabled: true
+      aiModels.sync.ephemeralVolume.size: 200Gi
+      aiModels.sync.ephemeralVolume.storageClassName: premium
+      aiModels.sync.volumes:
+        - name: extra
+          emptyDir: {}
+      aiModels.sync.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: tmp
+              mountPath: /tmp
+            - name: extra
+              mountPath: /extra
+      - equal:
+          path: spec.template.spec.volumes[0].name
+          value: tmp
+      - equal:
+          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec
+          value:
+            accessModes:
+              - ReadWriteOnce
+            storageClassName: premium
+            resources:
+              requests:
+                storage: 200Gi
+      - equal:
+          path: spec.template.spec.volumes[1].name
+          value: extra
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            fsGroup: 1000
+
+  - it: uses the default storage class and keeps the configured fsGroup
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.ephemeralVolume.enabled: true
+      aiModels.sync.podSecurityContext:
+        runAsNonRoot: true
+        fsGroup: 2000
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
+      - equal:
+          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.resources.requests.storage
+          value: 128Gi
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 2000

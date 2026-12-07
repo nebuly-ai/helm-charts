@@ -88,7 +88,7 @@ tests:
           path: spec.template.spec.containers[0].image
           pattern: ^docker.io/grafana/alloy:.+$
 
-  - it: sets resources only when configured
+  - it: merges the configured resources with the default requests
     template: alloy_daemonset.yaml
     set:
       telemetry.alloy.resources:
@@ -98,11 +98,26 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources
           value:
+            requests:
+              cpu: 20m
+              memory: 128Mi
             limits:
               memory: 256Mi
 
-  - it: has no resources by default
+  - it: requests CPU and memory by default
     template: alloy_daemonset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+
+  - it: has no resources when configured with null
+    template: alloy_daemonset.yaml
+    set:
+      telemetry.alloy.resources: null
     asserts:
       - notExists:
           path: spec.template.spec.containers[0].resources
