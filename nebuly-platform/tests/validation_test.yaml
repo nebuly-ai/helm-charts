@@ -86,6 +86,21 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: "`replicaCount` must be 0 or 1"}
 
+  - it: requires backend.settings.commonAlembicTable
+    set: {backend.settings.commonAlembicTable: ""}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.commonAlembicTable"}
+
+  - it: rejects a common alembic table shared with the backend migrations
+    set: {backend.settings.alembicTable: alembic_backend, backend.settings.commonAlembicTable: alembic_backend}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.commonAlembicTable"}
+
+  - it: rejects a common alembic table shared with the ingestion worker migrations
+    set: {backend.settings.commonAlembicTable: alembic_version}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.commonAlembicTable"}
+
   # ---------------------------------------------------------------- auth database
   - it: requires auth.postgresServer
     set: {auth.postgresServer: ""}

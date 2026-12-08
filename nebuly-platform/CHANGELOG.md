@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.114.1
+
+### Features
+* New values `backend.settings.commonSchema` and `backend.settings.commonAlembicTable`: the schema of the backend tables shared by every tenant (their names start with `nb_`) and the alembic table of their migrations. By default the tables go in the analytic database schema (`analyticDatabase.schema`) with the `alembic_version_common` alembic table, so no new schema or database permission is needed.
+
 ## v1.114.0
 
 ### Features
