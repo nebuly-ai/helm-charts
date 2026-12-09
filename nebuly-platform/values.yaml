@@ -522,13 +522,12 @@ ingestionWorker:
     pullPolicy: IfNotPresent
     tag: v1.115.9
 
-  # -- Liveness probe of the ingestion worker. The health check takes about half a second,
-  # and longer on a busy node, so the timeout is above the 1s Kubernetes default.
+  # -- Liveness probe of the ingestion worker. `entrypoints/health_check_cpu.sh <seconds>` fails when
+  # the worker has not reported healthy for more than that many seconds.
   livenessProbe:
     exec:
       command:
-        - python
-        - app/health_check.py
+        - entrypoints/health_check_cpu.sh
         - "60" # max allowed stale seconds
     initialDelaySeconds: 30
     periodSeconds: 10

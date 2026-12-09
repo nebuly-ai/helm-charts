@@ -585,7 +585,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | ingestionWorker.image.pullPolicy | string | `"IfNotPresent"` |  |
 | ingestionWorker.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-ingestion-worker"` |  |
 | ingestionWorker.image.tag | string | `"v1.115.9"` |  |
-| ingestionWorker.livenessProbe | object | `{"exec":{"command":["python","app/health_check.py","60"]},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":10}` | Liveness probe of the ingestion worker. The health check takes about half a second, and longer on a busy node, so the timeout is above the 1s Kubernetes default. |
+| ingestionWorker.livenessProbe | object | `{"exec":{"command":["entrypoints/health_check_cpu.sh","60"]},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":10}` | Liveness probe of the ingestion worker. `entrypoints/health_check_cpu.sh <seconds>` fails when the worker has not reported healthy for more than that many seconds. |
 | ingestionWorker.nodeSelector | object | `{}` |  |
 | ingestionWorker.numWorkersFeedbackActions | int | `10` | The number of workers (e.g. coroutines) used to process feedback actions. |
 | ingestionWorker.numWorkersInteractions | int | `10` | The number of workers (e.g. coroutines) used to process interactions. |

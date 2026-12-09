@@ -81,6 +81,15 @@ tests:
           path: spec.template.spec.containers[0].image
           pattern: ^ghcr\.io/nebuly-ai/nebuly-inference:.+$
 
+  - it: uses the GPU liveness probe script
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: [entrypoints/health_check_gpu.sh, "60"]
+
   - it: wraps the command with ulimit when nofileLimit is set
     template: full-processing_deployment.yaml
     set:
