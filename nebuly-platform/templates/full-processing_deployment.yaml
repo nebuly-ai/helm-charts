@@ -96,8 +96,7 @@ spec:
           livenessProbe:
             exec:
               command:
-                - python
-                - app/health_check.py
+                - entrypoints/health_check_gpu.sh
                 - "60" # max allowed stale seconds
             initialDelaySeconds: 60
             periodSeconds: 15

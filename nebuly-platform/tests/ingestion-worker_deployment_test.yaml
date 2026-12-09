@@ -95,7 +95,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].livenessProbe.exec.command
-          value: [python, app/health_check.py, "60"]
+          value: [entrypoints/health_check_cpu.sh, "60"]
       - equal:
           path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
           value: 10
