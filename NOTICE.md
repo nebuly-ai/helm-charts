@@ -29,7 +29,7 @@ FFmpeg is bundled, as shared libraries, inside two Python packages in this image
 
 Neither build enables GPL or non-free FFmpeg components. Because the libraries are loaded dynamically, you can replace them with a compatible build of your own.
 
-FFmpeg source code is available at <https://ffmpeg.org/download.html>, and the opencv-python build scripts are at <https://github.com/opencv/opencv-python>. On written request to legal@nebuly.ai, we will provide the complete corresponding source code of the FFmpeg versions we distribute, for at least three years from the date you received the image.
+FFmpeg source code is available at <https://ffmpeg.org/download.html>, and the opencv-python build scripts are at <https://github.com/opencv/opencv-python>. On written request to <legal@nebuly.ai>, we will provide the complete corresponding source code of the FFmpeg versions we distribute, for at least three years from the date you received the image.
 
 ---
 
