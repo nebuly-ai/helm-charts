@@ -10,7 +10,7 @@ metadata:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
     argocd.argoproj.io/sync-wave: '1'
 spec:
-  replicas: 1
+  replicas: {{ .Values.fullProcessing.replicaCount }}
   strategy:
     {{- .Values.fullProcessing.deploymentStrategy | toYaml | nindent 4 }}
   selector:

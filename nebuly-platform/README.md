@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.1](https://img.shields.io/badge/Version-1.114.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.2](https://img.shields.io/badge/Version-1.114.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -559,13 +559,14 @@ The command removes all the Kubernetes components associated with the chart and 
 | frontend.v2.rootUrl | string | `""` | Public URL of the legacy v1 frontend. If empty, defaults to https://v2.<first frontend ingress host>. |
 | frontend.volumeMounts | list | `[]` |  |
 | frontend.volumes | list | `[]` |  |
-| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":[],"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
+| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":[],"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"replicaCount":1,"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
 | fullProcessing.enabled | bool | `false` | If true, replaces the processing CronJobs with an always running Deployment. |
 | fullProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | fullProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
 | fullProcessing.initContainer | object | - | Settings of the `pre-start-models` init container, which downloads the AI models before the full-processing container starts. |
 | fullProcessing.initContainer.resources | object | `{"requests":{"cpu":1}}` | Resources of the init container. It runs before the GPU container, so the pod requests the larger of the two. Set to `null` for no resources. |
 | fullProcessing.nofileLimit | int | `nil` | Soft limit for open file descriptors (`ulimit -n`) raised before the container process starts. PyTorch's file-descriptor sharing strategy holds one open fd per tensor sent through a multiprocessing queue. Cannot exceed the hard limit inherited from the node. Empty by default, which leaves the container command unchanged. |
+| fullProcessing.replicaCount | int | `1` | Number of full-processing replicas. Must be 0 or 1. Set it to 0 to stop the processing without removing the Deployment. |
 | fullProcessing.settings.processingDelaySeconds | int | `0` | Seconds of delay between processing. |
 | fullProcessing.shmSize | string | `"1Gi"` | Size of the memory-backed `/dev/shm` volume mounted in the full-processing pod. Required by the processing pipeline (e.g. LLM inference) that relies on shared memory. Note: a memory-backed emptyDir counts against the container memory limit. Set to empty/null to disable the volume. |
 | google | object | - | Google Agent Platform integration for LLM tasks. Mutually exclusive with `openAi.enabled`. |

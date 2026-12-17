@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.114.2
+
+### Features
+* New `fullProcessing.replicaCount` value (default `1`, must be `0` or `1`) for the full-processing Deployment, which had a fixed single replica. Set it to `0` to stop the processing without removing the Deployment.
+
 ## v1.114.0
 
 ### Features

@@ -768,6 +768,10 @@ fullProcessing:
   # running Deployment.
   enabled: false
 
+  # -- Number of full-processing replicas. Must be 0 or 1.
+  # Set it to 0 to stop the processing without removing the Deployment.
+  replicaCount: 1
+
   settings:
     # -- Seconds of delay between processing.
     processingDelaySeconds: 0

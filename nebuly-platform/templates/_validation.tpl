@@ -8,6 +8,8 @@
 {{/* Backend */}}
 {{- $messages = append $messages (include "chart.validateValues.backend.multiTenancy" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.scheduler.replicaCount" .) -}}
+{{/* Full Processing */}}
+{{- $messages = append $messages (include "chart.validateValues.fullProcessing.replicaCount" .) -}}
 {{/* Auth Service */}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresServer" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresUser" .) -}}
@@ -446,6 +448,13 @@ values: backend.settings.multiTenancyMode
 {{- define "chart.validateValues.backend.scheduler.replicaCount" -}}
 {{- if gt (int .Values.backend.scheduler.replicaCount) 1 -}}
 values: backend.scheduler.replicaCount
+  `replicaCount` must be 0 or 1
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.fullProcessing.replicaCount" -}}
+{{- if gt (int .Values.fullProcessing.replicaCount) 1 -}}
+values: fullProcessing.replicaCount
   `replicaCount` must be 0 or 1
 {{- end -}}
 {{- end -}}
