@@ -15,14 +15,14 @@ spec:
       {{- include "backend.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.backend.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.backend.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "backend.labels" . | nindent 8 }}
-        {{- with .Values.backend.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.backend.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ include "backend.serviceAccountName" . }}
@@ -67,18 +67,18 @@ spec:
               value: "nebuly-backend"
             # Common env
             {{ include "backend.commonEnv" . | nindent 12 }}
+          {{- with .Values.backend.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backend.livenessProbe }}
           livenessProbe:
-            httpGet:
-              path: /healthz
-              port: http
-            initialDelaySeconds: 30
-            periodSeconds: 15
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.backend.readinessProbe }}
           readinessProbe:
-            httpGet:
-              path: /readyz
-              port: http
-            initialDelaySeconds: 30
-            periodSeconds: 10
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
           {{- with .Values.backend.volumeMounts }}

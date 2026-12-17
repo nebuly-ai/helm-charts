@@ -11,19 +11,28 @@ metadata:
 spec:
   schedule: 0 0 30 2 * # Never
   suspend: true
+  {{- with include "nebuly-platform.cronJobSettings" (dict "root" $ "job" nil "defaults" nil) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   jobTemplate:
     metadata:
       labels:
         {{- include "ingestion.generateDbEventsLabels" . | nindent 8 }}
     spec:
+      {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" nil) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       template:
         metadata:
-          {{- with .Values.backend.podAnnotations }}
+          {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.backend.podAnnotations) }}
           annotations:
-            {{- toYaml . | nindent 12 }}
+            {{- . | nindent 12 }}
           {{- end }}
           labels:
             {{- include "ingestion.generateDbEventsLabels" . | nindent 12 }}
+            {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.backend.podLabels) }}
+            {{- . | nindent 12 }}
+            {{- end }}
         spec:
           restartPolicy: Never
           {{- with .Values.imagePullSecrets }}

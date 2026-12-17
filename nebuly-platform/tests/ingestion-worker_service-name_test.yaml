@@ -1,0 +1,62 @@
+suite: ingestion worker OpenTelemetry service name
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - ingestion-worker_deployment.yaml
+  - primary-process-all_cronjob.yaml
+  - full-processing_deployment.yaml
+  - reprocess-all_cronjob.yaml
+  - data-retention_cronjob.yaml
+tests:
+  - it: names the ingestion worker Deployment and its init container nebuly-ingestion-worker
+    template: ingestion-worker_deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker}
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker}
+
+  - it: names the process-all CronJob and its init container nebuly-ingestion-worker-jobs
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker-jobs}
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker-jobs}
+
+  - it: names the full-processing Deployment nebuly-ingestion-worker-jobs
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker-jobs}
+
+  - it: names the reprocessing CronJobs nebuly-ingestion-worker-jobs
+    template: reprocess-all_cronjob.yaml
+    set:
+      reprocessing.all.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker-jobs}
+
+  - it: names the data retention CronJob nebuly-ingestion-worker-jobs
+    template: data-retention_cronjob.yaml
+    set:
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: nebuly-ingestion-worker-jobs}

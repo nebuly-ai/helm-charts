@@ -83,3 +83,49 @@ tests:
             kind: ClusterRole
             name: nebuly-alloy
             apiGroup: rbac.authorization.k8s.io
+
+  - it: renders a Role and RoleBinding in the release namespace when namespaced
+    template: alloy_rbac.yaml
+    set:
+      telemetry.alloy.rbac.namespaced: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: Role
+        documentIndex: 1
+      - isKind:
+          of: RoleBinding
+        documentIndex: 2
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+        documentIndex: 1
+      - equal:
+          path: metadata.namespace
+          value: nebuly
+        documentIndex: 2
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [pods]
+              verbs: [get, list, watch]
+        documentIndex: 1
+      - equal:
+          path: roleRef
+          value:
+            kind: Role
+            name: nebuly-alloy
+            apiGroup: rbac.authorization.k8s.io
+        documentIndex: 2
+
+  - it: has no namespace on the ClusterRole and ClusterRoleBinding by default
+    template: alloy_rbac.yaml
+    asserts:
+      - notExists:
+          path: metadata.namespace
+        documentIndex: 1
+      - notExists:
+          path: metadata.namespace
+        documentIndex: 2

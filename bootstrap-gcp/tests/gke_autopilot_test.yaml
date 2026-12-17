@@ -1,0 +1,42 @@
+suite: GKE Autopilot values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../values-gke-autopilot.yaml
+release:
+  name: bootstrap
+  namespace: nebuly-bootstrap
+tests:
+  - it: installs no driver installer
+    template: nvidia-coreos-drivers.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+
+  - it: keeps the cert-manager leader election lease out of kube-system
+    template: charts/cert-manager/templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-election-namespace=nebuly-bootstrap
+
+  - it: keeps the cert-manager cainjector leader election lease out of kube-system
+    template: charts/cert-manager/templates/cainjector-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-election-namespace=nebuly-bootstrap
+
+  - it: keeps the cert-manager leader election Role and RoleBinding out of kube-system
+    template: charts/cert-manager/templates/rbac.yaml
+    documentSelector:
+      path: metadata.name
+      value: bootstrap-cert-manager:leaderelection
+      matchMany: true
+    asserts:
+      - equal: {path: metadata.namespace, value: nebuly-bootstrap}
+
+  - it: keeps Traefik
+    template: charts/traefik/templates/ingressclass.yaml
+    asserts:
+      - equal: {path: metadata.name, value: traefik}

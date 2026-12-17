@@ -9,6 +9,8 @@
 {{- $messages = append $messages (include "chart.validateValues.backend.multiTenancy" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.scheduler.replicaCount" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.commonAlembicTable" .) -}}
+{{/* Full Processing */}}
+{{- $messages = append $messages (include "chart.validateValues.fullProcessing.replicaCount" .) -}}
 {{/* Auth Service */}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresServer" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.auth.postgresUser" .) -}}
@@ -43,6 +45,11 @@
 {{- end -}}
 {{/* Bootstrap charts */}}
 {{- $messages = append $messages (include "chart.validateValues.bootstrap" .) -}}
+{{/* Jobs */}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "jobDefaults" "settings" .Values.jobDefaults)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "primaryProcessing.cronJob" "settings" .Values.primaryProcessing.cronJob)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "monitoring.cronJob" "settings" .Values.monitoring.cronJob)) -}}
+{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "clickhouse.backups.cronJob" "settings" .Values.clickhouse.backups.cronJob)) -}}
 {{/* Azure OpenAI */}}
 {{- $messages = append $messages (include "chart.validateValues.apiModelProvider" .) -}}
 {{- if .Values.openAi.enabled -}}
@@ -83,6 +90,7 @@
 {{/* ClickHouse */}}
 {{- if .Values.clickhouse.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.replicas" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.clickhouse.operatorCredentials" .) -}}
 {{- if .Values.clickhouse.backups.enabled -}}
 {{- $messages = append $messages (include "chart.validateValues.clickhouse.backups.remoteStorage" .) -}}
 {{- if eq .Values.clickhouse.backups.remoteStorage "aws_s3" -}}
@@ -455,6 +463,13 @@ values: backend.scheduler.replicaCount
 {{- end -}}
 {{- end -}}
 
+{{- define "chart.validateValues.fullProcessing.replicaCount" -}}
+{{- if gt (int .Values.fullProcessing.replicaCount) 1 -}}
+values: fullProcessing.replicaCount
+  `replicaCount` must be 0 or 1
+{{- end -}}
+{{- end -}}
+
 
 {{/* Interactions access control validation. */}}
 {{- define "chart.validateValues.interactionsAccessControl.mode" -}}
@@ -485,6 +500,14 @@ values: ingestion.generateDbEvents.endDate
 {{- if and (gt (int .Values.clickhouse.replicas) 1) (not .Values.clickhouse.keeper.enabled) -}}
 values: clickhouse.replicas
   `replicas` should be 1 when `clickhouse.keeper.enabled` is false
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.clickhouse.operatorCredentials" -}}
+{{- $secret := (index .Values "altinity-clickhouse-operator").secret -}}
+{{- if and .Values.clickhouse.operatorCredentials.createSecret (or (empty $secret.username) (empty $secret.password)) -}}
+values: altinity-clickhouse-operator.secret
+  `username` and `password` are required when `clickhouse.operatorCredentials.createSecret` is true
 {{- end -}}
 {{- end -}}
 
@@ -571,5 +594,31 @@ values: kafka.external / strimzi.enabled
 {{- if gt (len $enabled) 1 -}}
 values: {{ join ".enabled / " $enabled }}.enabled
   only one bootstrap chart can be enabled, but {{ join ", " $enabled }} are enabled
+{{- end -}}
+{{- end -}}
+
+
+{{/* Jobs: concurrencyPolicy is a CronJob policy, the other settings are non-negative integers. */}}
+{{- define "chart.validateValues.jobSettings" -}}
+{{- $settings := .settings | default dict -}}
+{{- $policy := toString ($settings.concurrencyPolicy | default "") -}}
+{{- if not (has $policy (list "" "Allow" "Forbid" "Replace")) }}
+values: {{ .path }}.concurrencyPolicy
+  `concurrencyPolicy` should be one of Allow, Forbid or Replace, or empty
+{{- end -}}
+{{- range $key := list "successfulJobsHistoryLimit" "failedJobsHistoryLimit" "ttlSecondsAfterFinished" -}}
+{{- $value := index $settings $key -}}
+{{- if and (not (kindIs "invalid" $value)) (ne (toString $value) "") -}}
+{{- $valid := false -}}
+{{- if kindIs "float64" $value -}}
+{{- $valid = and (ge $value 0.0) (eq $value (float64 (int64 $value))) -}}
+{{- else if or (kindIs "int" $value) (kindIs "int64" $value) -}}
+{{- $valid = ge (int64 $value) 0 -}}
+{{- end -}}
+{{- if not $valid }}
+values: {{ $.path }}.{{ $key }}
+  `{{ $key }}` should be a non-negative integer, or null
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}

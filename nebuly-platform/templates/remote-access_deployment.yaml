@@ -17,14 +17,14 @@ spec:
       {{- include "remoteAccess.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.remoteAccess.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.remoteAccess.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "remoteAccess.labels" . | nindent 8 }}
-        {{- with .Values.remoteAccess.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.remoteAccess.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}

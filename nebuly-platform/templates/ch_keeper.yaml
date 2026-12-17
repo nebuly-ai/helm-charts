@@ -12,14 +12,31 @@ spec:
   templates:
     podTemplates:
       - name: clickhouse-keeper
+        {{- $podLabels := include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.clickhouse.keeper.podLabels) }}
+        {{- $podAnnotations := include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.clickhouse.keeper.podAnnotations) }}
+        {{- if or $podLabels $podAnnotations }}
+        metadata:
+          {{- with $podLabels }}
+          labels:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with $podAnnotations }}
+          annotations:
+            {{- . | nindent 12 }}
+          {{- end }}
+        {{- end }}
         spec:
           {{- with .Values.clickhouse.keeper.affinity }}
-            affinity:
-                {{ toYaml . | nindent 12 }}
+          affinity:
+            {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.clickhouse.keeper.tolerations }}
-            tolerations:
-                {{ toYaml . | nindent 12 }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.clickhouse.keeper.topologySpreadConstraints }}
+          topologySpreadConstraints:
+            {{- tpl (toYaml .) $ | nindent 12 }}
           {{- end }}
           containers:
             - name: clickhouse-keeper

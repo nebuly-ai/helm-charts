@@ -1,10 +1,28 @@
 nvidia-device-plugin:
   enabled: true
 
+# -- Settings of the COS NVIDIA driver installer DaemonSet, installed in `kube-system`.
+# Nodes where GKE already manages the GPU driver are skipped.
+# @default -- -
+nvidiaDriverInstaller:
+  # -- If True, install the driver installer. It is a privileged DaemonSet, which GKE
+  # Autopilot rejects: set to false there, Autopilot installs the GPU drivers itself.
+  enabled: true
+
+# -- Settings of the [Secrets Store CSI driver](https://secrets-store-csi-driver.sigs.k8s.io).
+# @default -- -
 secrets-store-csi-driver:
+  # -- If True, install the driver. It runs a privileged DaemonSet, which GKE Autopilot
+  # rejects: use the GKE Secret Manager add-on there instead.
   enabled: true
   syncSecret:
     enabled: true
+
+# -- Settings of the GCP provider of the Secrets Store CSI driver.
+# @default -- -
+secrets-store-csi-driver-provider-gcp:
+  # -- If True, install the provider. Disable it together with `secrets-store-csi-driver`.
+  enabled: true
 
 traefik:
   enabled: true
@@ -22,7 +40,10 @@ traefik:
     spec:
       type: LoadBalancer
 
+# -- Settings of [cert-manager](https://cert-manager.io).
+# @default -- -
 cert-manager:
+  # -- If True, install cert-manager.
   enabled: true
   crds:
     enabled: true

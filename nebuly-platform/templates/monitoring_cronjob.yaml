@@ -9,21 +9,27 @@ metadata:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
 spec:
   schedule: {{ .Values.monitoring.schedule }}
+  {{- with include "nebuly-platform.cronJobSettings" (dict "root" $ "job" .Values.monitoring.cronJob "defaults" nil) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   jobTemplate:
     metadata:
       labels:
     spec:
+      {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" .Values.monitoring.cronJob) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       backoffLimit: {{ .Values.monitoring.backoffLimit }}
       activeDeadlineSeconds: {{ .Values.monitoring.activeDeadlineSeconds }}
       template:
         metadata:
-          {{- with .Values.monitoring.podAnnotations }}
+          {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.monitoring.podAnnotations) }}
           annotations:
-            {{- toYaml . | nindent 14 }}
+            {{- . | nindent 14 }}
           {{- end }}
           labels:
-            {{- with .Values.monitoring.podLabels }}
-            {{- toYaml . | nindent 14 }}
+            {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.monitoring.podLabels) }}
+            {{- . | nindent 14 }}
             {{- end }}
         spec:
           serviceAccountName: {{ .Values.serviceAccount.name }}

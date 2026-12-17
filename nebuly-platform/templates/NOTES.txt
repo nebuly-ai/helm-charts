@@ -34,12 +34,12 @@ Update the value `clickhouse.storage.storageClassName` to a custom storage class
 Update the value `clickhouse.keeper.storage.storageClassName` to a custom storage class.
 {{- end -}}
 
-{{- if eq .Values.clickhouse.auth.nebulyUser.password "nebuly"}}
+{{- if and (not .Values.clickhouse.auth.existingSecret.name) (eq .Values.clickhouse.auth.nebulyUser.password "nebuly") }}
 [WARNING] ClickHouse Nebuly user password is set to the default value `nebuly`, it is recommended to use a custom password.
 Update the value `clickhouse.auth.nebulyUser.password` to a custom password.
 {{- end -}}
 
-{{- if and .Values.clickhouse.backups.enabled (eq .Values.clickhouse.auth.backupsUser.password "nebuly") }}
+{{- if and .Values.clickhouse.backups.enabled (not .Values.clickhouse.auth.existingSecret.name) (eq .Values.clickhouse.auth.backupsUser.password "nebuly") }}
 [WARNING] ClickHouse Backups user password is set to the default value `nebuly`, it is recommended to use a custom password.
 Update the value `clickhouse.auth.backupsUser.password` to a custom password.
 {{- end -}}

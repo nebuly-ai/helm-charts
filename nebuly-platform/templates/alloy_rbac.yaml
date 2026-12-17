@@ -9,11 +9,15 @@ metadata:
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
 ---
+{{- $kind := ternary "Role" "ClusterRole" (.Values.telemetry.alloy.rbac.namespaced | default false) }}
 # Alloy discovers the pods of its own node to find their log files.
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
+kind: {{ $kind }}
 metadata:
   name: {{ include "alloy.fullname" . }}
+  {{- if eq $kind "Role" }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  {{- end }}
   labels:
     {{- include "alloy.labels" . | nindent 4 }}
   annotations:
@@ -28,9 +32,12 @@ rules:
       - watch
 ---
 apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
+kind: {{ $kind }}Binding
 metadata:
   name: {{ include "alloy.fullname" . }}
+  {{- if eq $kind "Role" }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  {{- end }}
   labels:
     {{- include "alloy.labels" . | nindent 4 }}
   annotations:
@@ -40,7 +47,7 @@ subjects:
     name: {{ include "alloy.fullname" . }}
     namespace: {{ include "nebuly-platform.namespace" . }}
 roleRef:
-  kind: ClusterRole
+  kind: {{ $kind }}
   name: {{ include "alloy.fullname" . }}
   apiGroup: rbac.authorization.k8s.io
 {{- end }}

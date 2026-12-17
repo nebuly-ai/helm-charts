@@ -45,6 +45,18 @@ tests:
           path: spec.template.spec.securityContext.fsGroup
           value: 101
 
+  - it: scales the Deployment to 0 replicas
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.replicaCount: 0
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.replicas
+          value: 0
+
   - it: runs the inference image in both containers
     template: full-processing_deployment.yaml
     set:
@@ -297,6 +309,35 @@ tests:
             effect: NoSchedule
             key: nvidia.com/gpu
             operator: Exists
+
+  - it: applies the configured init container resources
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.initContainer.resources:
+        requests:
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          memory: 1Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              memory: 1Gi
+
+  - it: sets no init container resources when null
+    template: full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      fullProcessing.initContainer.resources: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers[0].resources
 
   - it: applies pod settings, scheduling and extra volumes
     template: full-processing_deployment.yaml

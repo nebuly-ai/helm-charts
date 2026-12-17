@@ -1,0 +1,100 @@
+# Values for installing nebuly-platform on a GKE Autopilot cluster.
+#
+# Pass this file before your own values file, which keeps the last word:
+#
+#   helm install nebuly oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+#     --namespace nebuly \
+#     -f values-gke-autopilot.yaml \
+#     -f values.yaml
+#
+# Install bootstrap-gcp first as its own release, with the values-gke-autopilot.yaml file
+# of that chart.
+#
+# Requires GKE 1.30.2-gke.1394000 or later, where pods can use CPU and memory above their
+# requests (bursting). On older versions Autopilot sets every limit equal to the request.
+#
+# Autopilot sizes each node from the requests of its pods, and it raises requests that are
+# below its minimums or outside its CPU to memory ratio. It does not reject them.
+
+# The processing jobs, on one NVIDIA L4 GPU. Autopilot creates the GPU node from the
+# nodeSelector and the GPU request, and installs the driver itself.
+primaryProcessing:
+  nodeSelector:
+    cloud.google.com/gke-accelerator: nvidia-l4
+    # To fall back between capacity types (on-demand, then Spot), create a ComputeClass and
+    # select it instead of the accelerator. Autopilot rejects both selectors together:
+    # cloud.google.com/compute-class: <your-compute-class>
+  resources:
+    # nvidia.com/gpu is an extended resource: the request must equal the limit.
+    # With more GPUs, raise the memory too: each GPU runs its own process, which loads its
+    # own copy of the models.
+    requests:
+      cpu: 4
+      memory: 24Gi
+      nvidia.com/gpu: 1
+      # The models are downloaded into an emptyDir on the node disk. GPU pods are not
+      # bound to the 10Gi ephemeral storage cap of general-purpose pods.
+      ephemeral-storage: 100Gi
+    limits:
+      nvidia.com/gpu: 1
+  env:
+    # Autopilot mounts the NVIDIA libraries here, but not on the library path. Without it
+    # the jobs do not see the GPU and fall back to the CPU.
+    - name: LD_LIBRARY_PATH
+      value: /usr/local/nvidia/lib64
+  # Autopilot rejects pods that share the host IPC namespace.
+  hostIPC: false
+
+aiModels:
+  sync:
+    # General-purpose pods can request at most 10Gi of ephemeral storage, less than the
+    # models need. Download them to a volume created and deleted with the pod.
+    ephemeralVolume:
+      enabled: true
+      storageClassName: standard-rwo
+
+clickhouse:
+  storage:
+    storageClassName: standard-rwo
+  # Autopilot adds nodes in the zone a pod needs, so a hard zone spread is safe.
+  # It has an effect only with more than one replica.
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          clickhouse.altinity.com/chi: '{{ include "clickhouse.fullname" . }}'
+  keeper:
+    storage:
+      storageClassName: standard-rwo
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            clickhouse-keeper.altinity.com/chk: '{{ include "clickhouse.fullname" . }}'
+
+telemetry:
+  alloy:
+    # Autopilot taints the GPU nodes and the nodes of every compute class. Alloy must run
+    # on them to collect the logs of the processing jobs.
+    tolerations:
+      - key: nvidia.com/gpu
+        operator: Exists
+        effect: NoSchedule
+      - key: cloud.google.com/compute-class
+        operator: Exists
+        effect: NoSchedule
+    # Discover only the pods of the release namespace.
+    rbac:
+      namespaced: true
+
+loki:
+  # Autopilot rejects pods with pod anti-affinity that request less than 500m CPU.
+  # Loki runs a single replica of each, so the anti-affinity does nothing.
+  singleBinary:
+    affinity: null
+  gateway:
+    affinity: null

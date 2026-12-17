@@ -1,0 +1,2 @@
+# Default values: lint and validate the chart as it installs on GKE Standard.
+{}

@@ -597,3 +597,68 @@ app.kubernetes.io/component: nebuly-slack-bot
 {{- end -}}
 {{- end }}
 
+
+{{/*
+Pod labels: the global podLabels merged with the component's own, which win on a conflict.
+Renders nothing when both are empty.
+Usage: include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.<component>.podLabels)
+*/}}
+{{- define "nebuly-platform.podLabels" -}}
+{{- $merged := merge (deepCopy (.values | default dict)) (deepCopy (.root.Values.podLabels | default dict)) -}}
+{{- with $merged }}{{ toYaml . }}{{ end -}}
+{{- end -}}
+
+{{/*
+Pod annotations: the global podAnnotations merged with the component's own, which win on a
+conflict. Renders nothing when both are empty.
+Usage: include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.<component>.podAnnotations)
+*/}}
+{{- define "nebuly-platform.podAnnotations" -}}
+{{- $merged := merge (deepCopy (.values | default dict)) (deepCopy (.root.Values.podAnnotations | default dict)) -}}
+{{- with $merged }}{{ toYaml . }}{{ end -}}
+{{- end -}}
+
+{{/*
+Resolves one job setting. The job's own value wins over the default of the template (for example
+Forbid on the ClickHouse backups), which wins over jobDefaults. Null and empty string mean unset;
+0 is a value.
+Params: root, key, job (map of the job's own settings, optional), default (optional).
+*/}}
+{{- define "nebuly-platform.jobSetting" -}}
+{{- $value := "" -}}
+{{- range (list (index (.root.Values.jobDefaults | default dict) .key) .default (index (.job | default dict) .key)) -}}
+{{- if and (not (kindIs "invalid" .)) (ne (toString .) "") -}}
+{{- /* YAML numbers are float64: print them as integers, never as 1e+06. */ -}}
+{{- $value = ternary (toString (int64 .)) (toString .) (kindIs "float64" .) -}}
+{{- end -}}
+{{- end -}}
+{{- $value -}}
+{{- end -}}
+
+{{/*
+CronJob spec fields from jobDefaults and the job's own settings: concurrencyPolicy and the two
+history limits. Renders only the fields that are set.
+Params: root, job (optional), defaults (map of template defaults, optional).
+*/}}
+{{- define "nebuly-platform.cronJobSettings" -}}
+{{- $ctx := . -}}
+{{- $lines := list -}}
+{{- range $key := list "concurrencyPolicy" "successfulJobsHistoryLimit" "failedJobsHistoryLimit" -}}
+{{- $value := include "nebuly-platform.jobSetting" (dict "root" $ctx.root "job" $ctx.job "key" $key "default" (index ($ctx.defaults | default dict) $key)) -}}
+{{- if ne $value "" -}}
+{{- $lines = append $lines (printf "%s: %s" $key $value) -}}
+{{- end -}}
+{{- end -}}
+{{- join "\n" $lines -}}
+{{- end -}}
+
+{{/*
+Job spec field ttlSecondsAfterFinished from jobDefaults and the job's own settings.
+Params: root, job (optional).
+*/}}
+{{- define "nebuly-platform.jobTtl" -}}
+{{- $value := include "nebuly-platform.jobSetting" (dict "root" .root "job" .job "key" "ttlSecondsAfterFinished") -}}
+{{- if ne $value "" -}}
+ttlSecondsAfterFinished: {{ $value }}
+{{- end -}}
+{{- end -}}

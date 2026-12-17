@@ -16,9 +16,9 @@ dependencies:
   version: 0.3.0
 - name: bootstrap-gcp
   repository: file://../bootstrap-gcp
-  version: 0.3.2
+  version: 0.4.0
 - name: opentelemetry-collector
   repository: https://open-telemetry.github.io/opentelemetry-helm-charts
   version: 0.154.0
-digest: sha256:4220a6f0664501505e5132e4dc211bb705c73a6387de9feb55da752eb8511f2d
-generated: "2026-12-03T17:40:59.976149+01:00"
+digest: sha256:ea423f7b5cce98ec2ea4e87001bc00dbdf12841520d6c0b8e8d53efb36ff1237
+generated: "2026-12-07T10:51:32.163359+01:00"

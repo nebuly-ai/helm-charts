@@ -96,6 +96,21 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].livenessProbe.exec.command
           value: [python, app/health_check.py, "60"]
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 10
+
+  - it: takes the liveness probe from the values
+    set:
+      ingestionWorker.livenessProbe.timeoutSeconds: 20
+      ingestionWorker.livenessProbe.periodSeconds: 30
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 20
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 30
 
   - it: mounts the models cache and vllm emptyDirs in both containers
     asserts:

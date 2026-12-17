@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.1](https://img.shields.io/badge/Version-1.114.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.3](https://img.shields.io/badge/Version-1.114.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -55,6 +55,43 @@ helm install oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
   --generate-name \
   -f values.yaml
 ```
+
+## GKE Autopilot
+
+To install the chart on GKE Autopilot 1.30.2-gke.1394000 or later, use the values in
+[`values-gke-autopilot.yaml`](./values-gke-autopilot.yaml), passed before your own values file.
+The file is also in the chart package: `helm pull oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform --untar`.
+
+```bash
+helm install nebuly oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+  --namespace nebuly \
+  -f values-gke-autopilot.yaml \
+  -f values.yaml
+```
+
+The file:
+
+* runs the processing jobs on one NVIDIA L4 GPU, selected with `cloud.google.com/gke-accelerator`, and puts the
+  NVIDIA libraries that Autopilot mounts on `LD_LIBRARY_PATH`;
+* downloads the models of the sync Job to a generic ephemeral volume, since Autopilot limits the ephemeral storage
+  of general-purpose pods to 10Gi;
+* uses the `standard-rwo` StorageClass for ClickHouse and Keeper, and spreads them across zones;
+* lets Alloy run on GPU and compute-class nodes, with a namespaced Role;
+* removes the pod anti-affinity of Loki and its gateway, which Autopilot rejects below 500m CPU.
+
+On Autopilot:
+
+* Install `bootstrap-gcp` as its own release with its [`values-gke-autopilot.yaml`](../bootstrap-gcp/values-gke-autopilot.yaml),
+  and keep `bootstrap-gcp.enabled` false here. Autopilot rejects the privileged DaemonSets of the GPU operator and the
+  Secrets Store CSI driver, and installs the GPU drivers itself.
+* To mount secrets from Secret Manager, enable the [Secret Manager add-on](https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component).
+  Use `provider: gke` in your `SecretProviderClass`, and the `secrets-store-gke.csi.k8s.io` driver in the CSI volumes of
+  your values instead of `secrets-store.csi.k8s.io`.
+* For more GPUs, raise `nvidia.com/gpu` in both `primaryProcessing.resources.requests` and `limits`, and the memory
+  with them.
+* To select a GKE `ComputeClass` instead of the accelerator, for example to fall back to Spot capacity, create the
+  ComputeClass before installing the chart and replace the `nodeSelector`. Helm applies unknown kinds after the
+  workloads, so a ComputeClass in `extraObjects` does not exist yet when the CronJob is created on a first install.
 
 ## Exposing the services to the Internet
 
@@ -172,7 +209,7 @@ The command removes all the Kubernetes components associated with the chart and 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| aiModels | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""}},"azure":{"managedIdentityClientId":"","storageAccountName":"","storageContainerName":"","tenantId":""},"azureml":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"resourceGroup":"","subscriptionId":"","tenantId":"","workspace":""},"gcp":{"bucketName":"","projectName":""},"modelClassifier":{"name":"decision-classifier","version":"1"},"modelEmbedding":{"name":"embedding","version":"2"},"modelEnrichSegmentation":{"name":"enrich-segmentation","version":"2"},"modelInferenceInteractions":{"name":"interaction-analyzer-7b-v2","version":"47"},"modelPiiRemoval":{"name":"pii-removal","version":"14"},"modelSegmentation":{"name":"segmentation","version":"1"},"modelTierAssignment":{"name":"tier-assignor","version":"1"},"registry":"","sync":{"affinity":{},"enabled":false,"env":{},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-models-sync","tag":"v0.4.1"},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"podSecurityContext":{"runAsNonRoot":true},"resources":{"limits":{"memory":"18Gi"},"requests":{"memory":"4Gi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"source":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""}},"tolerations":[],"volumeMounts":[],"volumes":[]}}` | Settings of the AI models used for inference. |
+| aiModels | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""}},"azure":{"managedIdentityClientId":"","storageAccountName":"","storageContainerName":"","tenantId":""},"azureml":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"resourceGroup":"","subscriptionId":"","tenantId":"","workspace":""},"gcp":{"bucketName":"","projectName":""},"modelClassifier":{"name":"decision-classifier","version":"1"},"modelEmbedding":{"name":"embedding","version":"2"},"modelEnrichSegmentation":{"name":"enrich-segmentation","version":"2"},"modelInferenceInteractions":{"name":"interaction-analyzer-7b-v2","version":"47"},"modelPiiRemoval":{"name":"pii-removal","version":"14"},"modelSegmentation":{"name":"segmentation","version":"1"},"modelTierAssignment":{"name":"tier-assignor","version":"1"},"registry":"","sync":{"affinity":{},"enabled":false,"env":[],"ephemeralVolume":{"enabled":false,"size":"128Gi","storageClassName":""},"image":{"pullPolicy":"IfNotPresent","repository":"ghcr.io/nebuly-ai/nebuly-models-sync","tag":"v0.4.3"},"nodeSelector":{},"podAnnotations":{},"podLabels":{},"podSecurityContext":{"runAsNonRoot":true},"resources":{"limits":{"memory":"18Gi"},"requests":{"cpu":"250m","memory":"4Gi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"source":{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""}},"tolerations":[],"volumeMounts":[],"volumes":[]}}` | Settings of the AI models used for inference. |
 | aiModels.aws | object | - | Config of the AWS S3 model registry. |
 | aiModels.aws.bucketName | string | `""` | The name of the AWS S3 bucket. |
 | aiModels.aws.endpointUrl | string | `""` | Optional AWS S3 endpoint URL. The URL should not include the bucket name. Example: "https://my-domain.com:9444" |
@@ -200,12 +237,18 @@ The command removes all the Kubernetes components associated with the chart and 
 | aiModels.registry | string | `""` | The kind of registry used to store the AI models. Available values are: "azure_ml", "aws_s3", "azure_storage", "gcp_bucket" |
 | aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. |
 | aiModels.sync.enabled | bool | `false` | Enable or disable the Sync Job. Default is false for compatibility reasons. |
-| aiModels.sync.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| aiModels.sync.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| aiModels.sync.ephemeralVolume | object | - | Store the downloaded models on a generic ephemeral volume mounted on `/tmp`, instead of the node disk. Use it where the node ephemeral storage of a pod is limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod. |
+| aiModels.sync.ephemeralVolume.enabled | bool | `false` | If True, mount the ephemeral volume. The pod also gets `fsGroup: 1000`, unless `podSecurityContext` sets one. |
+| aiModels.sync.ephemeralVolume.size | string | `"128Gi"` | Size of the volume. It must hold the largest model. |
+| aiModels.sync.ephemeralVolume.storageClassName | string | `""` | Storage class of the volume. Empty uses the cluster default. |
+| aiModels.sync.resources | object | `{"limits":{"memory":"18Gi"},"requests":{"cpu":"250m","memory":"4Gi"}}` | Resources of the models sync container. |
 | aiModels.sync.source | object | `{"clientId":"","clientSecret":"","existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""}}` | Source Nebuly models registry. |
 | aiModels.sync.source.existingSecret | object | - | Use an existing secret for the AzureML authentication. |
 | aiModels.sync.source.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | aiModels.sync.volumeMounts | list | `[]` | Additional volumeMounts |
 | aiModels.sync.volumes | list | `[]` | Additional volumes |
+| altinity-clickhouse-operator | object | - | Settings of the Altinity ClickHouse operator subchart, deployed when `clickhouse.enabled` is true. See the [chart values](https://github.com/Altinity/clickhouse-operator/tree/master/deploy/helm/clickhouse-operator). |
 | analyticDatabase.existingSecret | object | - | Use an existing secret for the database authentication. |
 | analyticDatabase.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | analyticDatabase.name | string | `"analytics"` | The name of the database used to store analytic data (interactions, actions, etc.). To be provided only when not using an existing secret (see analyticDatabase.existingSecret value below). |
@@ -216,12 +259,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | annotations | object | `{}` | Extra annotations that will be added to all resources. |
 | auth.addMembersEnabled | bool | `true` | If True, enable the admin panel for inviting new members to the platform. |
 | auth.adminUserEnabled | bool | `false` | If true, an initial admin user with username/password login will be created. |
-| auth.adminUserPassword | string | `"admin"` | The password of the initial admin user. |
+| auth.adminUserPassword | string | `"admin"` | The password of the initial admin user. To be provided only when not using an existing secret (see auth.existingSecret.adminUserPasswordKey value below). |
 | auth.adminUserUsername | string | `"admin@nebuly.ai"` | The username of the initial admin user. |
 | auth.affinity | object | `{}` |  |
 | auth.corsAllowOrigins | list | `[]` | If provided, add a CORS middleware to the auth service with the specified origins.  If empty, the CORS middleware will be disabled, and it will be assumed that CORS headers and settings are managed by the Ingress controller. |
 | auth.enableAuditLogging | bool | `false` | If true, enable audit logging. |
 | auth.existingSecret | object | - | Use an existing secret for the database authentication. |
+| auth.existingSecret.adminUserPasswordKey | string | `""` | Key of the existing secret holding the password of the initial admin user. If empty, the password is read from the secret created by the chart (auth.adminUserPassword). |
 | auth.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | auth.fullnameOverride | string | `""` |  |
 | auth.google | object | `{"clientId":"","clientSecret":"","enabled":false,"existingSecret":{"clientIdKey":"","clientSecretKey":"","name":""},"redirectUri":"","roleMapping":""}` | Google authentication configuration. Used when `auth.loginModes` contains "google". |
@@ -233,7 +277,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | auth.google.roleMapping | string | `""` | The mapping between Nebuly roles and Google groups. Example: "viewer:<viewer-group-email>,admin: <admin-group-email>,member: <member-group-email>" |
 | auth.image.pullPolicy | string | `"IfNotPresent"` |  |
 | auth.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-tenant-registry"` |  |
-| auth.image.tag | string | `"v1.29.1"` |  |
+| auth.image.tag | string | `"v1.32.0"` |  |
 | auth.ingress | object | - | Ingress configuration for the login endpoints. |
 | auth.jwtSigningKey | string | `""` | Private RSA Key used for signing JWT tokens. Required only if not using an existing secret (see auth.existingSecret value below). |
 | auth.ldap | object | `{"activeDirectoryRoot":"","adminPassword":"","adminUsername":"","attributeMapping":"","enabled":false,"existingSecret":{"adminPasswordKey":"","adminUsernameKey":"","name":""},"groupObjectClass":"","host":"","port":"389","roleMapping":"","searchBase":"","userSearchFilter":""}` | LDAP authentication configuration. |
@@ -296,7 +340,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.fullnameOverride | string | `""` |  |
 | backend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | backend.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-backend"` |  |
-| backend.image.tag | string | `"v1.133.0"` |  |
+| backend.image.tag | string | `"v1.138.5"` |  |
 | backend.ingress.annotations | object | `{}` |  |
 | backend.ingress.className | string | `""` |  |
 | backend.ingress.enabled | bool | `false` |  |
@@ -305,14 +349,16 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.ingress.hosts[0].paths[0].pathType | string | `"ImplementationSpecific"` |  |
 | backend.ingress.tls | list | `[]` |  |
 | backend.interactionsDetailsAccessControlRoles | list | `["viewer","member","admin"]` | If interactionsDetailsAccessControlEnabled is true, the roles that are not allowed to access the interactions details. |
+| backend.livenessProbe | object | `{"httpGet":{"path":"/healthz","port":"http"},"initialDelaySeconds":30,"periodSeconds":15}` | Liveness probe of the backend. |
 | backend.nodeSelector | object | `{}` |  |
+| backend.openapiEnabled | bool | `false` | If true, the backend serves its OpenAPI schema and interactive docs. |
 | backend.podAnnotations | object | `{}` |  |
 | backend.podLabels | object | `{}` |  |
 | backend.podSecurityContext.runAsNonRoot | bool | `true` |  |
 | backend.processingJobsRbac.enabled | bool | `true` | If true, create a namespace Role and RoleBinding so the backend ServiceAccount can list, create, and delete Jobs, read CronJobs, and get, list, and delete Pods. When serviceAccount is already defined, that account is used. Otherwise the chart creates a dedicated account. The backend and scheduler use this account only when this is enabled. Does not grant update, patch, pods/exec, pods/log, cluster-scoped access, or permission to delete CronJobs. |
+| backend.readinessProbe | object | `{"httpGet":{"path":"/readyz","port":"http"},"initialDelaySeconds":30,"periodSeconds":10}` | Readiness probe of the backend. |
 | backend.replicaCount | int | `1` |  |
-| backend.resources.limits.memory | string | `"1024Mi"` |  |
-| backend.resources.requests.cpu | string | `"50m"` |  |
+| backend.resources | object | `{"limits":{"memory":"1024Mi"},"requests":{"cpu":"50m","memory":"768Mi"}}` | Resources of the backend and of its `migrations` init container. |
 | backend.rootPath | string | `""` | Optionally, the base path of the Backend API when running behind a reverse proxy with a path prefix. Example: "/backend-service" |
 | backend.scheduler.livenessProbe.failureThreshold | int | `10` |  |
 | backend.scheduler.livenessProbe.httpGet.path | string | `"/healthz"` |  |
@@ -324,8 +370,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.scheduler.readinessProbe.initialDelaySeconds | int | `10` |  |
 | backend.scheduler.readinessProbe.periodSeconds | int | `10` |  |
 | backend.scheduler.replicaCount | int | `1` | Number of scheduler replicas. Must be 0 or 1. |
-| backend.scheduler.resources.limits.memory | string | `"2048Mi"` |  |
-| backend.scheduler.resources.requests.cpu | string | `"50m"` |  |
+| backend.scheduler.resources | object | `{"limits":{"memory":"2048Mi"},"requests":{"cpu":"50m","memory":"1Gi"}}` | Resources of the backend scheduler. |
 | backend.securityContext.allowPrivilegeEscalation | bool | `false` |  |
 | backend.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | backend.securityContext.runAsNonRoot | bool | `true` |  |
@@ -349,6 +394,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | backend.settings.scriptProjectIds | list | `[]` | A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects. |
 | backend.settings.taxonomyRoleConfig | string | `"nebuly:admin"` | Minimum taxonomy role, formatted as `<tenant>:<role>;<tenant>:<role>`. The role is the lowest privilege allowed; more-privileged roles are also allowed. |
 | backend.settings.userAnonymizationKey | string | `""` | The key used to anonymize user identifiers. It must be a 32-character hexadecimal string. |
+| backend.startupProbe | object | `{"failureThreshold":36,"httpGet":{"path":"/healthz","port":"http"},"periodSeconds":10}` | Startup probe of the backend. Liveness and readiness checks only start once it succeeds, so a slow start (migrations, model loading) does not get the pod killed. The default allows up to 6 minutes. Set it to null to disable it. |
 | backend.tolerations | list | `[]` |  |
 | backend.volumeMounts | list | `[]` |  |
 | backend.volumes | list | `[]` |  |
@@ -357,9 +403,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | bootstrap-gcp | object | `{"enabled":false}` | If True, install the Chart `nebuly-ai/bootstrap-gcp`, which installs all the dependencies required for installing nebuly-platform on an GKE cluster on Google Cloud Platform. |
 | clickhouse.active | bool | `true` | Flag to roll out clickhouse progressively on existing postgres installations (first deploy clickhouse, then enable it on backend) |
 | clickhouse.affinity | object | `{}` |  |
-| clickhouse.auth.backupsUser | object | `{"password":"nebuly","username":"backups"}` | Credentials of the user used to create backups. |
-| clickhouse.auth.nebulyUser | object | `{"password":"nebuly","username":"nebulyadmin"}` | Credentials of the user used by Nebuly to access the ClickHouse database. |
-| clickhouse.backups | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""},"region":""},"azure":{"existingSecret":{"name":"","storageAccountKeyKey":""},"storageAccountKey":"","storageAccountName":"","storageContainerName":""},"enabled":false,"fullBackupWeekday":7,"gcp":{"bucketName":"","projectName":""},"image":{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"},"numToKeepLocal":4,"numToKeepRemote":120,"remoteStorage":"","restore":{"backupName":"","enabled":false},"schedule":"0 */4 * * *"}` | Backups configuration. |
+| clickhouse.auth.backupsUser | object | `{"password":"nebuly","username":"backups"}` | Credentials of the user used to create backups. The password is to be provided only when not using an existing secret (see clickhouse.auth.existingSecret value below). |
+| clickhouse.auth.existingSecret | object | - | Use an existing secret, in the namespace of the release, for the passwords of the ClickHouse users. The passwords are then never written in the values, in the manifests or in the ClickHouseInstallation. |
+| clickhouse.auth.existingSecret.backupsUserPasswordKey | string | `""` | Key of the password of the backups user. Defaults to `backups-user-password`. |
+| clickhouse.auth.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
+| clickhouse.auth.existingSecret.nebulyUserPasswordKey | string | `""` | Key of the password of the Nebuly user. Defaults to `nebuly-user-password`. |
+| clickhouse.auth.nebulyUser | object | `{"password":"nebuly","username":"nebulyadmin"}` | Credentials of the user used by Nebuly to access the ClickHouse database. The password is to be provided only when not using an existing secret (see clickhouse.auth.existingSecret value below). |
+| clickhouse.backups | object | `{"aws":{"bucketName":"","endpointUrl":"","existingSecret":{"accessKeyIdKey":"","name":"","secretAccessKeyKey":""},"region":""},"azure":{"existingSecret":{"name":"","storageAccountKeyKey":""},"storageAccountKey":"","storageAccountName":"","storageContainerName":""},"cronJob":{"concurrencyPolicy":"","failedJobsHistoryLimit":null,"successfulJobsHistoryLimit":null,"ttlSecondsAfterFinished":null},"enabled":false,"fullBackupWeekday":7,"gcp":{"bucketName":"","projectName":""},"image":{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"},"jobResources":{"requests":{"cpu":"10m","memory":"128Mi"}},"numToKeepLocal":4,"numToKeepRemote":120,"podAnnotations":{},"podLabels":{},"remoteStorage":"","resources":{"requests":{"cpu":"10m","memory":"128Mi"}},"restore":{"backupName":"","enabled":false},"schedule":"0 */4 * * *"}` | Backups configuration. |
 | clickhouse.backups.aws | object | - | Config of the AWS Bucket used for storing backups remotely. |
 | clickhouse.backups.aws.bucketName | string | `""` | The name of the AWS S3 bucket. |
 | clickhouse.backups.aws.endpointUrl | string | `""` | the bucket name. Example: "https://my-domain.com:9444" |
@@ -375,14 +425,19 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.backups.azure.storageAccountKey | string | `""` | The storage account key. |
 | clickhouse.backups.azure.storageAccountName | string | `""` | The name of the Azure Storage account. |
 | clickhouse.backups.azure.storageContainerName | string | `""` | The name of the Azure Storage container. |
+| clickhouse.backups.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | clickhouse.backups.enabled | bool | `false` | If True, enable the backups of the ClickHouse database. |
 | clickhouse.backups.gcp | object | - | Config of the GCP Storage used for storing backups remotely. |
 | clickhouse.backups.gcp.bucketName | string | `""` | The name of the GCP bucket. |
 | clickhouse.backups.gcp.projectName | string | `""` | The name of the GCP project containing the bucket. |
 | clickhouse.backups.image | object | `{"pullPolicy":"IfNotPresent","repository":"altinity/clickhouse-backup","tag":"2.8.3"}` | The settings of the Docker image used to run the backup job. |
+| clickhouse.backups.jobResources | object | `{"requests":{"cpu":"10m","memory":"128Mi"}}` | Resources of the backup and restore CronJob containers, which call the `clickhouse-backup` sidecar. |
 | clickhouse.backups.numToKeepLocal | int | `4` | Number of backups to keep locally. Default: keep last day (e.g. last 4 backups). |
 | clickhouse.backups.numToKeepRemote | int | `120` | Number of backups to keep on the remote cloud storage. Default: keep last 30 days (e.g. last 120 backups). |
+| clickhouse.backups.podAnnotations | object | `{}` | Extra annotations of the backup and restore jobs pods, merged with the global `podAnnotations`. |
+| clickhouse.backups.podLabels | object | `{}` | Extra labels of the backup and restore jobs pods, merged with the global `podLabels`. |
 | clickhouse.backups.remoteStorage | string | `""` | The kind of storage used to store backups. Possible values are: "aws_s3", "gcp_bucket", "azure_storage". |
+| clickhouse.backups.resources | object | `{"requests":{"cpu":"10m","memory":"128Mi"}}` | Resources of the `clickhouse-backup` sidecar of the ClickHouse pods. Its memory grows while a backup runs, so it has no limit by default. |
 | clickhouse.backups.restore.backupName | string | `""` | The name of the backup to restore. If not provided, the latest backup will be restored. |
 | clickhouse.backups.restore.enabled | bool | `false` | If True, enable the backup restore cronjob. The cronjob is configured to never run, so it must be manually triggered. |
 | clickhouse.backups.schedule | string | `"0 */4 * * *"` | The schedule of the job. The format is the same as the Kubernetes CronJob schedule. Default: every 4 hours |
@@ -395,29 +450,37 @@ The command removes all the Kubernetes components associated with the chart and 
 | clickhouse.keeper.affinity | object | `{}` |  |
 | clickhouse.keeper.enabled | bool | `false` |  |
 | clickhouse.keeper.image | object | `{"pullPolicy":"IfNotPresent","repository":"clickhouse/clickhouse-keeper","tag":"26.8.36"}` | The ClickHouse Keeper version to use (Docker image tag). |
+| clickhouse.keeper.podAnnotations | object | `{}` | Extra annotations of the ClickHouse Keeper pods, merged with the global `podAnnotations`. |
+| clickhouse.keeper.podLabels | object | `{}` | Extra labels of the ClickHouse Keeper pods, merged with the global `podLabels`. |
 | clickhouse.keeper.replicas | int | `1` |  |
-| clickhouse.keeper.resources.limits.memory | string | `"4Gi"` |  |
+| clickhouse.keeper.resources | object | `{"limits":{"memory":"4Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resources of the ClickHouse Keeper container. Without a memory request, the memory limit is also the request. |
 | clickhouse.keeper.storage | object | `{"size":"32Gi","storageClassName":"default"}` | Storage configuration of the ClickHouse Keeper instances. |
 | clickhouse.keeper.tolerations | list | `[]` |  |
+| clickhouse.keeper.topologySpreadConstraints | list | - | Topology spread constraints of the ClickHouse Keeper pods, for example to spread the replicas across zones. Rendered as a template. The operator labels the pods with `clickhouse-keeper.altinity.com/chk`, set to the name of the Keeper installation. |
 | clickhouse.keeper.volumeMounts | list | `[]` | Additional volumeMounts on ClickHouse Keeper pods. |
 | clickhouse.keeper.volumes | list | `[]` | Additional volumes on the ClickHouse Keeper pods. |
 | clickhouse.logLevel | string | `"information"` | ClickHouse server log level. |
 | clickhouse.maxServerMemoryUsageToRamRatio | string | `"0.8"` | Fraction of RAM ClickHouse is allowed to use. |
+| clickhouse.operatorCredentials | object | - | Credentials the ClickHouse operator uses to connect to ClickHouse, for metrics and schema maintenance. They are stored in the secret `clickhouse-operator-credentials`, in the namespace of the release, with the keys `username` and `password`. The operator and its metrics exporter do not start until this secret exists. |
+| clickhouse.operatorCredentials.createSecret | bool | `true` | If true, the chart creates the secret with `altinity-clickhouse-operator.secret.username` and `altinity-clickhouse-operator.secret.password`. Set to false to create the secret yourself, for example with External Secrets. |
+| clickhouse.podAnnotations | object | `{}` | Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`. |
+| clickhouse.podLabels | object | `{}` | Extra labels of the ClickHouse server pods, merged with the global `podLabels`. |
 | clickhouse.replicas | int | `1` | The number of ClickHouse replicas. |
-| clickhouse.resources.limits.memory | string | `"13Gi"` |  |
-| clickhouse.resources.requests.memory | string | `"13Gi"` |  |
+| clickhouse.resources | object | `{"limits":{"memory":"13Gi"},"requests":{"cpu":1,"memory":"13Gi"}}` | Resources of the ClickHouse server container. |
 | clickhouse.storage | object | `{"size":"128Gi","storageClassName":"default"}` | Persistent storage settings. |
 | clickhouse.tolerations | list | `[]` |  |
+| clickhouse.topologySpreadConstraints | list | - | Topology spread constraints of the ClickHouse server pods, for example to spread the replicas across zones. Rendered as a template. The operator labels the pods with `clickhouse.altinity.com/chi`, set to the name of the ClickHouse installation. |
 | clickhouse.volumeMounts | list | `[]` | Additional volumeMounts on ClickHouse pods. |
 | clickhouse.volumes | list | `[]` | Additional volumes on the ClickHouse pods. |
 | clusterIssuer | object | `{"email":"support@nebuly.ai","enabled":false,"ingressClass":"nginx","name":"letsencrypt"}` | Optional cert-manager cluster issuer. @default -- |
-| collector | object | `{"config":{"exporters":{"otlp_http/tempo":{"auth":{"authenticator":"basicauth/prw"},"endpoint":"https://tempo.monitor.nebuly.com"},"prometheus_remote_write":{"auth":{"authenticator":"basicauth/prw"},"endpoint":"https://prometheus.monitor.nebuly.com/api/v1/write","external_labels":{"platform_nebuly_com_hosting":"${env:TELEMETRY_TENANT}","platform_nebuly_com_version":"${env:PLATFORM_VERSION}"},"resource_to_telemetry_conversion":{"enabled":true}}},"extensions":{"basicauth/prw":{"client_auth":{"password":"${env:TELEMETRY_API_KEY}","username":"${env:TELEMETRY_TENANT}"}},"health_check":{}},"processors":{"batch":{"send_batch_max_size":2048,"send_batch_size":1024,"timeout":"5s"},"memory_limiter":{"check_interval":"1s","limit_percentage":75,"spike_limit_percentage":15},"resource/nebuly":{"attributes":[{"action":"upsert","key":"platform_nebuly_com_version","value":"${env:PLATFORM_VERSION}"},{"action":"upsert","key":"platform_nebuly_com_hosting","value":"${env:TELEMETRY_TENANT}"}]},"resource_detection":{"detectors":["gcp","azure"],"override":false,"timeout":"5s"},"resource_detection/eks":{"detectors":["eks"],"eks":{"node_from_env_var":"OTEL_K8S_NODE_NAME"},"override":false,"timeout":"15s"}},"receivers":{"otlp":{"protocols":{"grpc":{"endpoint":"0.0.0.0:4317","max_recv_msg_size_mib":32},"http":{"endpoint":"0.0.0.0:4318"}}},"prometheus/clickhouse":{"config":{"scrape_configs":[{"job_name":"clickhouse-operator","kubernetes_sd_configs":[{"namespaces":{"names":["${env:OTEL_K8S_NAMESPACE}"]},"role":"endpoints"}],"metrics_path":"/metrics","relabel_configs":[{"action":"keep","regex":"altinity-clickhouse-operator","source_labels":["__meta_kubernetes_service_label_app_kubernetes_io_name"]},{"action":"keep","regex":"ch-metrics","source_labels":["__meta_kubernetes_endpoint_port_name"]}],"scrape_interval":"30s"},{"job_name":"clickhouse-backup","kubernetes_sd_configs":[{"namespaces":{"names":["${env:OTEL_K8S_NAMESPACE}"]},"role":"pod"}],"relabel_configs":[{"action":"keep","regex":"true","source_labels":["__meta_kubernetes_pod_annotation_clickhouse_backup_scrape"]},{"action":"replace","regex":"(.+)","source_labels":["__meta_kubernetes_pod_annotation_clickhouse_backup_path"],"target_label":"__metrics_path__"},{"action":"replace","regex":"(.+);(.+)","replacement":"{{ `$1` }}:{{ `$2` }}","separator":";","source_labels":["__meta_kubernetes_pod_ip","__meta_kubernetes_pod_annotation_clickhouse_backup_port"],"target_label":"__address__"}],"scrape_interval":"30s"}]}}},"service":{"extensions":["health_check","basicauth/prw"],"pipelines":{"metrics":{"exporters":["prometheus_remote_write"],"processors":["memory_limiter","resource_detection","batch"],"receivers":["otlp","prometheus/clickhouse"]},"traces":{"exporters":["otlp_http/tempo"],"processors":["memory_limiter","resource/nebuly","batch"],"receivers":["otlp"]}},"telemetry":{"logs":{"level":"info"},"resource":{"attributes":[{"name":"k8s.namespace.name","value":"${env:OTEL_K8S_NAMESPACE}"},{"name":"k8s.node.name","value":"${env:OTEL_K8S_NODE_NAME}"},{"name":"k8s.node.ip","value":"${env:OTEL_K8S_NODE_IP}"},{"name":"k8s.pod.name","value":"${env:OTEL_K8S_POD_NAME}"},{"name":"k8s.pod.ip","value":"${env:OTEL_K8S_POD_IP}"},{"name":"host.name","value":"${env:OTEL_K8S_NODE_NAME}"}]}}}},"enabled":true,"extraEnvs":[{"name":"TELEMETRY_TENANT","valueFrom":{"secretKeyRef":{"key":"telemetry-tenant","name":"nebuly-telemetry"}}},{"name":"TELEMETRY_API_KEY","valueFrom":{"secretKeyRef":{"key":"telemetry-api-key","name":"nebuly-telemetry"}}}],"extraEnvsFrom":[{"configMapRef":{"name":"nebuly-collector-env"}}],"image":{"repository":"otel/opentelemetry-collector-contrib","tag":"0.154.0"},"mode":"deployment","podLabels":{"app.kubernetes.io/component":"nebuly-collector","app.kubernetes.io/part-of":"nebuly-platform"},"ports":{"otlp":{"containerPort":4317,"enabled":true,"protocol":"TCP","servicePort":4317},"otlp-http":{"containerPort":4318,"enabled":true,"protocol":"TCP","servicePort":4318}}}` | Configuration for the collector subchart. When enabled, a collector is deployed alongside the platform services. |
+| collector | object | `{"config":{"exporters":{"otlp_http/tempo":{"auth":{"authenticator":"basicauth/prw"},"endpoint":"https://tempo.monitor.nebuly.com"},"prometheus_remote_write":{"auth":{"authenticator":"basicauth/prw"},"endpoint":"https://prometheus.monitor.nebuly.com/api/v1/write","external_labels":{"platform_nebuly_com_hosting":"${env:TELEMETRY_TENANT}","platform_nebuly_com_version":"${env:PLATFORM_VERSION}"},"resource_to_telemetry_conversion":{"enabled":true}}},"extensions":{"basicauth/prw":{"client_auth":{"password":"${env:TELEMETRY_API_KEY}","username":"${env:TELEMETRY_TENANT}"}},"health_check":{}},"processors":{"batch":{"send_batch_max_size":2048,"send_batch_size":1024,"timeout":"5s"},"memory_limiter":{"check_interval":"1s","limit_percentage":75,"spike_limit_percentage":15},"resource/nebuly":{"attributes":[{"action":"upsert","key":"platform_nebuly_com_version","value":"${env:PLATFORM_VERSION}"},{"action":"upsert","key":"platform_nebuly_com_hosting","value":"${env:TELEMETRY_TENANT}"}]},"resource_detection":{"detectors":["gcp","azure"],"override":false,"timeout":"5s"},"resource_detection/eks":{"detectors":["eks"],"eks":{"node_from_env_var":"OTEL_K8S_NODE_NAME"},"override":false,"timeout":"15s"}},"receivers":{"otlp":{"protocols":{"grpc":{"endpoint":"0.0.0.0:4317","max_recv_msg_size_mib":32},"http":{"endpoint":"0.0.0.0:4318"}}},"prometheus/clickhouse":{"config":{"scrape_configs":[{"job_name":"clickhouse-operator","kubernetes_sd_configs":[{"namespaces":{"names":["${env:OTEL_K8S_NAMESPACE}"]},"role":"endpoints"}],"metrics_path":"/metrics","relabel_configs":[{"action":"keep","regex":"altinity-clickhouse-operator","source_labels":["__meta_kubernetes_service_label_app_kubernetes_io_name"]},{"action":"keep","regex":"ch-metrics","source_labels":["__meta_kubernetes_endpoint_port_name"]}],"scrape_interval":"30s"},{"job_name":"clickhouse-backup","kubernetes_sd_configs":[{"namespaces":{"names":["${env:OTEL_K8S_NAMESPACE}"]},"role":"pod"}],"relabel_configs":[{"action":"keep","regex":"true","source_labels":["__meta_kubernetes_pod_annotation_clickhouse_backup_scrape"]},{"action":"replace","regex":"(.+)","source_labels":["__meta_kubernetes_pod_annotation_clickhouse_backup_path"],"target_label":"__metrics_path__"},{"action":"replace","regex":"(.+);(.+)","replacement":"{{ `$1` }}:{{ `$2` }}","separator":";","source_labels":["__meta_kubernetes_pod_ip","__meta_kubernetes_pod_annotation_clickhouse_backup_port"],"target_label":"__address__"}],"scrape_interval":"30s"}]}}},"service":{"extensions":["health_check","basicauth/prw"],"pipelines":{"metrics":{"exporters":["prometheus_remote_write"],"processors":["memory_limiter","resource_detection","batch"],"receivers":["otlp","prometheus/clickhouse"]},"traces":{"exporters":["otlp_http/tempo"],"processors":["memory_limiter","resource/nebuly","batch"],"receivers":["otlp"]}},"telemetry":{"logs":{"level":"info"},"resource":{"attributes":[{"name":"k8s.namespace.name","value":"${env:OTEL_K8S_NAMESPACE}"},{"name":"k8s.node.name","value":"${env:OTEL_K8S_NODE_NAME}"},{"name":"k8s.node.ip","value":"${env:OTEL_K8S_NODE_IP}"},{"name":"k8s.pod.name","value":"${env:OTEL_K8S_POD_NAME}"},{"name":"k8s.pod.ip","value":"${env:OTEL_K8S_POD_IP}"},{"name":"host.name","value":"${env:OTEL_K8S_NODE_NAME}"}]}}}},"enabled":true,"extraEnvs":[{"name":"TELEMETRY_TENANT","valueFrom":{"secretKeyRef":{"key":"telemetry-tenant","name":"nebuly-telemetry"}}},{"name":"TELEMETRY_API_KEY","valueFrom":{"secretKeyRef":{"key":"telemetry-api-key","name":"nebuly-telemetry"}}}],"extraEnvsFrom":[{"configMapRef":{"name":"nebuly-collector-env"}}],"image":{"repository":"otel/opentelemetry-collector-contrib","tag":"0.154.0"},"mode":"deployment","podLabels":{"app.kubernetes.io/component":"nebuly-collector","app.kubernetes.io/part-of":"nebuly-platform"},"ports":{"otlp":{"containerPort":4317,"enabled":true,"protocol":"TCP","servicePort":4317},"otlp-http":{"containerPort":4318,"enabled":true,"protocol":"TCP","servicePort":4318}},"resources":{"requests":{"cpu":"10m","memory":"256Mi"}}}` | Configuration for the collector subchart. When enabled, a collector is deployed alongside the platform services. |
 | collector.enabled | bool | `true` | If True, deploy an OpenTelemetry Collector together with the platform services. |
+| collector.resources | object | `{"requests":{"cpu":"10m","memory":"256Mi"}}` | Resources of the collector container. |
 | eventIngestion.affinity | object | `{}` |  |
 | eventIngestion.fullnameOverride | string | `""` |  |
 | eventIngestion.image.pullPolicy | string | `"IfNotPresent"` |  |
 | eventIngestion.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-event-ingestion"` |  |
-| eventIngestion.image.tag | string | `"v1.19.4"` |  |
+| eventIngestion.image.tag | string | `"v1.19.5"` |  |
 | eventIngestion.ingress.annotations | object | `{}` |  |
 | eventIngestion.ingress.className | string | `""` |  |
 | eventIngestion.ingress.enabled | bool | `false` |  |
@@ -430,8 +493,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | eventIngestion.podLabels | object | `{}` |  |
 | eventIngestion.podSecurityContext.runAsNonRoot | bool | `true` |  |
 | eventIngestion.replicaCount | int | `1` |  |
-| eventIngestion.resources.limits.memory | string | `"256Mi"` |  |
-| eventIngestion.resources.requests.cpu | string | `"50m"` |  |
+| eventIngestion.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Resources of the event ingestion container. |
 | eventIngestion.rootPath | string | `""` | Example: "/backend-service" |
 | eventIngestion.securityContext.allowPrivilegeEscalation | bool | `false` |  |
 | eventIngestion.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
@@ -445,6 +507,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | eventIngestion.tolerations | list | `[]` |  |
 | eventIngestion.volumeMounts | list | `[]` |  |
 | eventIngestion.volumes | list | `[]` |  |
+| extraObjects | list | `[]` | Extra Kubernetes objects to deploy with the release, for resources the chart does not template itself (for example an HTTPRoute, an ExternalSecret, a PodDisruptionBudget or a GKE ComputeClass). Each item is either a map or a string, and both are rendered as templates, so they can reference values and helpers, for example `{{ include "nebuly-platform.namespace" . }}`. Objects without a namespace are created in the namespace of the release, like every other namespaced object of the chart. |
 | frontend.affinity | object | `{}` |  |
 | frontend.authApiUrl | string | `""` | The URL of the API used for authentication (login, SSO, etc.). |
 | frontend.backendApiUrl | string | `""` | The URL of the Backend API to which Frontend will make requests. |
@@ -461,7 +524,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | frontend.fullnameOverride | string | `""` |  |
 | frontend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | frontend.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-frontend"` |  |
-| frontend.image.tag | string | `"v2.17.0"` |  |
+| frontend.image.tag | string | `"v2.20.5"` |  |
 | frontend.ingress.annotations | object | `{}` |  |
 | frontend.ingress.className | string | `""` |  |
 | frontend.ingress.enabled | bool | `false` |  |
@@ -474,8 +537,7 @@ The command removes all the Kubernetes components associated with the chart and 
 | frontend.podLabels | object | `{}` |  |
 | frontend.podSecurityContext.runAsNonRoot | bool | `true` |  |
 | frontend.replicaCount | int | `1` |  |
-| frontend.resources.limits.memory | string | `"150Mi"` |  |
-| frontend.resources.requests.cpu | string | `"50m"` |  |
+| frontend.resources | object | `{"limits":{"memory":"150Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Resources of the frontend containers (v2 and the legacy v1). |
 | frontend.rootUrl | string | `""` | The full public facing url you use in browser, used for redirects. |
 | frontend.securityContext.allowPrivilegeEscalation | bool | `false` |  |
 | frontend.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
@@ -494,14 +556,19 @@ The command removes all the Kubernetes components associated with the chart and 
 | frontend.v2.image.pullPolicy | string | `"IfNotPresent"` |  |
 | frontend.v2.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-frontend"` |  |
 | frontend.v2.image.tag | string | `"v1.84.8"` |  |
+| frontend.v2.initContainer | object | - | Settings of the `populate-env-json` init container of the legacy v1 frontend. |
+| frontend.v2.initContainer.resources | object | `{"requests":{"cpu":"10m","memory":"32Mi"}}` | Resources of the init container. Set to `null` for no resources. |
 | frontend.v2.rootUrl | string | `""` | Public URL of the legacy v1 frontend. If empty, defaults to https://v2.<first frontend ingress host>. |
 | frontend.volumeMounts | list | `[]` |  |
 | frontend.volumes | list | `[]` |  |
-| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":{},"fullnameOverride":"","hostIPC":false,"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
+| fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":[],"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"replicaCount":1,"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |
 | fullProcessing.enabled | bool | `false` | If true, replaces the processing CronJobs with an always running Deployment. |
-| fullProcessing.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| fullProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | fullProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
+| fullProcessing.initContainer | object | - | Settings of the `pre-start-models` init container, which downloads the AI models before the full-processing container starts. |
+| fullProcessing.initContainer.resources | object | `{"requests":{"cpu":1}}` | Resources of the init container. It runs before the GPU container, so the pod requests the larger of the two. Set to `null` for no resources. |
 | fullProcessing.nofileLimit | int | `nil` | Soft limit for open file descriptors (`ulimit -n`) raised before the container process starts. PyTorch's file-descriptor sharing strategy holds one open fd per tensor sent through a multiprocessing queue. Cannot exceed the hard limit inherited from the node. Empty by default, which leaves the container command unchanged. |
+| fullProcessing.replicaCount | int | `1` | Number of full-processing replicas. Must be 0 or 1. Set it to 0 to stop the processing without removing the Deployment. |
 | fullProcessing.settings.processingDelaySeconds | int | `0` | Seconds of delay between processing. |
 | fullProcessing.shmSize | string | `"1Gi"` | Size of the memory-backed `/dev/shm` volume mounted in the full-processing pod. Required by the processing pipeline (e.g. LLM inference) that relies on shared memory. Note: a memory-backed emptyDir counts against the container memory limit. Set to empty/null to disable the volume. |
 | google | object | - | Google Agent Platform integration for LLM tasks. Mutually exclusive with `openAi.enabled`. |
@@ -515,12 +582,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | ingestion.generateDbEvents.enabled | bool | `false` | If True, deploy a CronJob to generate DB events. The CronJob is suspended and configured to never run on schedule; it must be manually triggered. |
 | ingestionWorker.affinity | object | `{}` |  |
 | ingestionWorker.deploymentStrategy.type | string | `"Recreate"` |  |
-| ingestionWorker.env | object | `{}` | Example: - name: MY_ENV_VAR   value: "my-value" |
+| ingestionWorker.env | list | `[]` | Example: - name: MY_ENV_VAR   value: "my-value" |
 | ingestionWorker.fullnameOverride | string | `""` |  |
 | ingestionWorker.healthCheckPath | string | `""` | Example: /mnt/health-check/healthy.timestamp |
 | ingestionWorker.image.pullPolicy | string | `"IfNotPresent"` |  |
 | ingestionWorker.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-ingestion-worker"` |  |
-| ingestionWorker.image.tag | string | `"v1.115.9"` |  |
+| ingestionWorker.image.tag | string | `"v1.117.7"` |  |
+| ingestionWorker.livenessProbe | object | `{"exec":{"command":["python","app/health_check.py","60"]},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":10}` | Liveness probe of the ingestion worker. The health check takes about half a second, and longer on a busy node, so the timeout is above the 1s Kubernetes default. |
 | ingestionWorker.nodeSelector | object | `{}` |  |
 | ingestionWorker.numWorkersFeedbackActions | int | `10` | The number of workers (e.g. coroutines) used to process feedback actions. |
 | ingestionWorker.numWorkersInteractions | int | `10` | The number of workers (e.g. coroutines) used to process interactions. |
@@ -563,6 +631,11 @@ The command removes all the Kubernetes components associated with the chart and 
 | interactionsAccessControl.openDetailsMode | string | `"disabled"` | Possible values: "disabled", "reason". When set to "reason", the users that are allowed to access the interactions details will need to provide a reason for accessing them. |
 | interactionsAccessControl.openDetailsRoles | list | `["member","admin"]` | The roles that are subject to the open details mode when the access control is enabled.  If the openDetailsMode is set to "reason", the users with the specified roles will be able to access the interactions details only if they provide a reason.  If the openDetailsMode is set to "disabled", the users with the specified roles won't be able to access the interactions details. |
 | interactionsAccessControl.redactedRoles | list | `["viewer","member","admin"]` | The roles for which the input/output fields of the interactions are redacted when the access control is enabled. |
+| jobDefaults | object | - | Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid` (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups). |
+| jobDefaults.concurrencyPolicy | string | `""` | `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace. |
+| jobDefaults.failedJobsHistoryLimit | string | `nil` | Number of failed finished Jobs to keep per CronJob. |
+| jobDefaults.successfulJobsHistoryLimit | string | `nil` | Number of successful finished Jobs to keep per CronJob. |
+| jobDefaults.ttlSecondsAfterFinished | string | `nil` | Seconds after which a finished Job and its pods are deleted. Applies to the Jobs created by the CronJobs and to the hook Jobs of the chart. |
 | kafka.affinity | object | `{}` |  |
 | kafka.bootstrapServers | string | `""` | [external] Comma separated list of Kafka brokers. |
 | kafka.config."replica.selector.class" | string | `"org.apache.kafka.common.replica.RackAwareReplicaSelector"` |  |
@@ -575,6 +648,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | kafka.controller.storage.size | string | `"10Gi"` |  |
 | kafka.controller.storage.type | string | `"persistent-claim"` |  |
 | kafka.createTopics | bool | `true` | [external] If True, create the Kafka topics automatically if not present on the specified external Kafka cluster. |
+| kafka.entityOperator.topicOperator.resources | object | `{"requests":{"cpu":"10m","memory":"384Mi"}}` | Resources of the topic operator container. |
+| kafka.entityOperator.userOperator.resources | object | `{"requests":{"cpu":"10m","memory":"384Mi"}}` | Resources of the user operator container. |
 | kafka.existingSecret | object | - | [external] Use an existing secret for Kafka authentication. |
 | kafka.existingSecret.name | string | `""` | Name of the secret. Can be templated. |
 | kafka.existingSecret.sslCaCertKey | string | `""` | The key of the secret containing the CA certificate (in PEM format) used for SSL authentication. |
@@ -582,6 +657,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | kafka.kraft | string | `"enabled"` | It can be: enabled, disabled, migration, rollback. See https://strimzi.io/docs/operators/latest/deploying#proc-deploy-migrate-kraft-str |
 | kafka.krb5Config | string | `""` | [external] Used only when saslMechanism is set to "GSSAPI". The Keberos configuration file used for SASL GSSAPI authentication. |
 | kafka.nameOverride | string | `""` | with the provided value. |
+| kafka.podAnnotations | object | `{}` | Extra annotations of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podAnnotations`. |
+| kafka.podLabels | object | `{}` | Extra labels of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podLabels`. |
 | kafka.rack.topologyKey | string | `"topology.kubernetes.io/zone"` |  |
 | kafka.replicas | int | `3` | The number of Kafka brokers in the cluster. |
 | kafka.resources.limits.memory | string | `"2048Mi"` |  |
@@ -613,7 +690,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | kafka.topicEventsRetry3.partitions | int | `1` | The number of partitions of the Kafka topic. Used only for self-hosted Kafka clusters. |
 | kafka.topicEventsRetry3.replicas | string | `nil` | The number of replicas of the Kafka topic. Used only for self-hosted Kafka clusters. |
 | kafka.user | string | `"nebuly-platform"` | The name of the user used by the services for connecting to the created kafka cluster. |
-| loki | object | `{"backend":{"replicas":0},"bloomGateway":{"replicas":0},"chunksCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"compactor":{"replicas":0},"deploymentMode":"Monolithic","distributor":{"replicas":0},"enabled":true,"gateway":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"indexGateway":{"replicas":0},"ingester":{"replicas":0},"loki":{"auth_enabled":false,"commonConfig":{"replication_factor":1},"compactor":{"compaction_interval":"10m","delete_request_store":"filesystem","retention_delete_delay":"2h","retention_delete_worker_count":150,"retention_enabled":true,"working_directory":"/var/loki/compactor"},"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"grafana/loki","tag":"3.7.11"},"limits_config":{"allow_structured_metadata":true,"retention_period":"360h","volume_enabled":true},"pattern_ingester":{"enabled":true},"ruler":{"enable_api":true},"schemaConfig":{"configs":[{"from":"2024-04-01","index":{"period":"24h","prefix":"loki_index_"},"object_store":"filesystem","schema":"v13","store":"tsdb"}]},"storage":{"filesystem":{"chunks_directory":"/var/loki/chunks","rules_directory":"/var/loki/rules"},"type":"filesystem"}},"lokiCanary":{"enabled":false},"nameOverride":"loki","querier":{"replicas":0},"queryFrontend":{"replicas":0},"queryScheduler":{"replicas":0},"read":{"replicas":0},"resultsCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"singleBinary":{"persistence":{"size":"10Gi","storageClass":null},"replicas":1,"resources":{"limits":{"cpu":"500m","memory":"2048Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"test":{"enabled":false},"write":{"replicas":0}}` | Settings for Loki, the optional log aggregation system used by the platform. |
+| loki | object | `{"backend":{"replicas":0},"bloomGateway":{"replicas":0},"chunksCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"compactor":{"replicas":0},"deploymentMode":"Monolithic","distributor":{"replicas":0},"enabled":true,"gateway":{"deploymentStrategy":{"rollingUpdate":{"maxSurge":0,"maxUnavailable":1},"type":"RollingUpdate"},"metrics":{"resources":{"requests":{"cpu":"5m","memory":"16Mi"}}},"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"indexGateway":{"replicas":0},"ingester":{"replicas":0},"loki":{"auth_enabled":false,"commonConfig":{"replication_factor":1},"compactor":{"compaction_interval":"10m","delete_request_store":"filesystem","retention_delete_delay":"2h","retention_delete_worker_count":150,"retention_enabled":true,"working_directory":"/var/loki/compactor"},"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"grafana/loki","tag":"3.7.11"},"limits_config":{"allow_structured_metadata":true,"retention_period":"360h","volume_enabled":true},"pattern_ingester":{"enabled":true},"ruler":{"enable_api":true},"schemaConfig":{"configs":[{"from":"2024-04-01","index":{"period":"24h","prefix":"loki_index_"},"object_store":"filesystem","schema":"v13","store":"tsdb"}]},"storage":{"filesystem":{"chunks_directory":"/var/loki/chunks","rules_directory":"/var/loki/rules"},"type":"filesystem"}},"lokiCanary":{"enabled":false},"memcachedExporter":{"resources":{"requests":{"cpu":"5m","memory":"16Mi"}}},"nameOverride":"loki","querier":{"replicas":0},"queryFrontend":{"replicas":0},"queryScheduler":{"replicas":0},"read":{"replicas":0},"resultsCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"sidecar":{"resources":{"requests":{"cpu":"5m","memory":"128Mi"}}},"singleBinary":{"persistence":{"size":"10Gi","storageClass":null},"replicas":1,"resources":{"limits":{"cpu":"500m","memory":"2048Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"test":{"enabled":false},"write":{"replicas":0}}` | Settings for Loki, the optional log aggregation system used by the platform. |
+| loki.gateway.deploymentStrategy | object | `{"rollingUpdate":{"maxSurge":0,"maxUnavailable":1},"type":"RollingUpdate"}` | The gateway pods have a required anti-affinity on the node hostname, so a new pod cannot start on the node of the old one. Remove the old pod first, so that upgrades do not hang on single-node clusters. |
 | loki.loki.image.pullPolicy | string | `"IfNotPresent"` | Docker image pull policy |
 | loki.loki.image.registry | string | `"docker.io"` | Docker image registry. |
 | loki.loki.image.repository | string | `"grafana/loki"` | Docker image repository |
@@ -648,11 +726,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | mcpServer.service | object | `{"port":80,"type":"ClusterIP"}` | Service of the MCP server deployment. |
 | mcpServer.tolerations | list | `[]` |  |
 | monitoring | object | - | Settings related to the Monitoring CronJob. |
+| monitoring.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | monitoring.customerName | string | `""` | The name of the customer displayed in the monitoring alerts. |
-| monitoring.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| monitoring.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | monitoring.excludeJobs | string | `""` | Comma-separated list of job names to be excluded from monitoring. |
 | monitoring.includeJobs | string | `""` | Comma-separated list of job names to be included in monitoring. |
 | monitoring.proxyUrl | string | `""` | The URL of the proxy to use for sending alerts. |
+| monitoring.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}` | Resources of the monitoring container. |
 | monitoring.schedule | string | `"0 22 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
 | monitoring.timezone | string | `""` | The timezone of the CronJob. If not provided, the default timezone of the Kubernetes cluster will be used. |
 | namespaceOverride | string | `""` | Override the namespace. |
@@ -666,12 +746,17 @@ The command removes all the Kubernetes components associated with the chart and 
 | openAi.tier1ModelDeployment | string | `""` | Model deployment for complex tasks (tier 1). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
 | openAi.tier2ModelDeployment | string | `""` | Model deployment for medium-complexity tasks (tier 2). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
 | openAi.tier3ModelDeployment | string | `""` | Model deployment for easy tasks (tier 3). For Azure OpenAI: the name of the deployment. For OpenAI: the name of the model. |
+| podAnnotations | object | `{}` | Extra annotations added to every pod of the chart. Each component's own `podAnnotations` are merged on top and win on a conflict. Subcharts are not covered, as for `podLabels`. |
+| podLabels | object | `{}` | Extra labels added to every pod of the chart. Each component's own `podLabels` are merged on top and win on a conflict. Subcharts (Loki, the Strimzi and ClickHouse operators, the OpenTelemetry collector) are not covered: set their own values instead. |
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
-| primaryProcessing.env | object | `{}` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
+| primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
+| primaryProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | primaryProcessing.hostIPC | bool | `false` | Set to True when running on multiple GPUs. |
+| primaryProcessing.initContainer | object | - | Settings of the `pre-start-models` init container, which downloads the AI models before the primary processing container starts. |
+| primaryProcessing.initContainer.resources | object | `{"requests":{"cpu":1}}` | Resources of the init container. It runs before the GPU container, so the pod requests the larger of the two. Set to `null` for no resources. |
 | primaryProcessing.modelsCache | object | `{"enabled":false,"size":"128Gi","storageClassName":""}` | Settings of the PVC used to cache AI models. |
 | primaryProcessing.nofileLimit | int | `nil` | Soft limit for open file descriptors (`ulimit -n`) raised before the container process starts. PyTorch's file-descriptor sharing strategy holds one open fd per tensor sent through a multiprocessing queue. Cannot exceed the hard limit inherited from the node. Empty by default, which leaves the container command unchanged. |
 | primaryProcessing.schedule | string | `"0 23 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
@@ -680,6 +765,8 @@ The command removes all the Kubernetes components associated with the chart and 
 | redis.auth | object | `{"password":"nebuly"}` | Password for the Redis instance. |
 | redis.enabled | bool | `true` | If True, deploy a Redis instance together with the platform services. |
 | redis.image | object | `{"pullPolicy":"IfNotPresent","repository":"redis","tag":"8.6.0-trixie"}` | The Redis image to use for the deployment. |
+| redis.podAnnotations | object | `{}` | Extra annotations of the Redis pods, merged with the global `podAnnotations`. |
+| redis.podLabels | object | `{}` | Extra labels of the Redis pods, merged with the global `podLabels`. |
 | redis.resources | object | `{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}` | Resources of the Redis deployment. |
 | redis.service | object | `{"port":6379}` | Service port of the Redis deployment. |
 | remoteAccess.apiEndpoint | string | `"https://remote-access.nebuly.com"` | The API endpoint used by the remote access agent to connect to the Nebuly support system. |
@@ -745,8 +832,12 @@ The command removes all the Kubernetes components associated with the chart and 
 | telemetry.alloy.image.pullPolicy | string | `"IfNotPresent"` | Alloy image pull policy. |
 | telemetry.alloy.image.repository | string | `"docker.io/grafana/alloy"` | Alloy image repository. |
 | telemetry.alloy.image.tag | string | `"v1.22.0"` | Alloy image tag. |
-| telemetry.alloy.resources | object | `{}` | Resources of the Alloy container. |
+| telemetry.alloy.podAnnotations | object | `{}` | Extra annotations of the Alloy pods, merged with the global `podAnnotations`. |
+| telemetry.alloy.podLabels | object | `{}` | Extra labels of the Alloy pods, merged with the global `podLabels`. |
+| telemetry.alloy.rbac.namespaced | bool | `false` | If True, give Alloy a Role and RoleBinding in the release namespace instead of a ClusterRole and ClusterRoleBinding, and discover only the pods of that namespace. All the pods whose logs Alloy collects run in the release namespace. |
+| telemetry.alloy.resources | object | `{"requests":{"cpu":"20m","memory":"128Mi"}}` | Resources of the Alloy container. |
 | telemetry.alloy.sendLogs | bool | `false` | If True, also send the collected logs to Nebuly, with the telemetry credentials. |
+| telemetry.alloy.tolerations | list | - | Tolerations of the Alloy pods. Alloy must run on every node with platform pods to collect their logs. When not set, Alloy tolerates the Azure spot taint and the `primaryProcessing.tolerations` and `clickhouse.tolerations`. When set, the list replaces those defaults: set it to `[]` for no tolerations. On GKE, add the `cloud.google.com/compute-class` taint of the compute classes the platform uses. |
 | telemetry.apiKey | string | `""` | The API key used to authenticate with the telemetry service. To be provided only when not using an existing secret (see telemetry.existingSecret value below). |
 | telemetry.enabled | bool | `true` | If True, enable telemetry collection. Collected telemetry data consists of anonymous usage statistics and error reports. |
 | telemetry.existingSecret | object | - | Use an existing secret for telemetry credentials. |

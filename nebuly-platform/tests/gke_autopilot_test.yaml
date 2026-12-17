@@ -1,0 +1,124 @@
+suite: GKE Autopilot values
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+  - ../values-gke-autopilot.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - primary-process-all_cronjob.yaml
+  - models-sync_job.yaml
+  - ch_installation.yaml
+  - ch_keeper.yaml
+  - alloy_daemonset.yaml
+  - alloy_rbac.yaml
+  - charts/loki/templates/config.yaml
+  - charts/loki/templates/validate.yaml
+  - charts/loki/templates/monolithic/workload.yaml
+  - charts/loki/templates/gateway/configmap.yaml
+  - charts/loki/templates/gateway/deployment.yaml
+tests:
+  - it: runs the processing jobs on one L4 GPU with the NVIDIA libraries on the path
+    template: primary-process-all_cronjob.yaml
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
+          value:
+            cloud.google.com/gke-accelerator: nvidia-l4
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 4
+              memory: 24Gi
+              nvidia.com/gpu: 1
+              ephemeral-storage: 100Gi
+            limits:
+              nvidia.com/gpu: 1
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: LD_LIBRARY_PATH
+            value: /usr/local/nvidia/lib64
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.hostIPC
+          value: false
+
+  - it: downloads the models to an ephemeral volume
+    template: models-sync_job.yaml
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: client-id
+      aiModels.sync.source.clientSecret: client-secret
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
+          value: standard-rwo
+
+  - it: spreads ClickHouse across zones on standard-rwo
+    template: ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.storageClassName
+          value: standard-rwo
+      - equal:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints[0].labelSelector.matchLabels
+          value:
+            clickhouse.altinity.com/chi: nebuly-clickhouse
+      - equal:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints[0].whenUnsatisfiable
+          value: DoNotSchedule
+
+  - it: spreads ClickHouse Keeper across zones on standard-rwo
+    template: ch_keeper.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].spec.storageClassName
+          value: standard-rwo
+      - equal:
+          path: spec.templates.podTemplates[0].spec.topologySpreadConstraints[0].labelSelector.matchLabels
+          value:
+            clickhouse-keeper.altinity.com/chk: nebuly-clickhouse
+
+  - it: runs Alloy on GPU and compute-class nodes
+    template: alloy_daemonset.yaml
+    set:
+      loki.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.tolerations
+          value:
+            - key: nvidia.com/gpu
+              operator: Exists
+              effect: NoSchedule
+            - key: cloud.google.com/compute-class
+              operator: Exists
+              effect: NoSchedule
+
+  - it: gives Alloy a namespaced Role
+    template: alloy_rbac.yaml
+    set:
+      loki.enabled: true
+    asserts:
+      - isKind: {of: Role}
+        documentIndex: 1
+
+  - it: sets no pod anti-affinity on Loki
+    template: charts/loki/templates/monolithic/workload.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity
+
+  - it: sets no pod anti-affinity on the Loki gateway
+    template: charts/loki/templates/gateway/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity

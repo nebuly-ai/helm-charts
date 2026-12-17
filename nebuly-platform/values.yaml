@@ -4,6 +4,39 @@ namespaceOverride: ""
 # -- Extra annotations that will be added to all resources.
 annotations: { }
 
+# -- Extra Kubernetes objects to deploy with the release, for resources the chart does not
+# template itself (for example an HTTPRoute, an ExternalSecret, a PodDisruptionBudget or a
+# GKE ComputeClass). Each item is either a map or a string, and both are rendered as
+# templates, so they can reference values and helpers, for example
+# `{{ include "nebuly-platform.namespace" . }}`. Objects without a namespace are created in
+# the namespace of the release, like every other namespaced object of the chart.
+extraObjects: [ ]
+
+# -- Extra labels added to every pod of the chart. Each component's own `podLabels` are merged
+# on top and win on a conflict. Subcharts (Loki, the Strimzi and ClickHouse operators, the
+# OpenTelemetry collector) are not covered: set their own values instead.
+podLabels: { }
+
+# -- Extra annotations added to every pod of the chart. Each component's own `podAnnotations`
+# are merged on top and win on a conflict. Subcharts are not covered, as for `podLabels`.
+podAnnotations: { }
+
+# -- Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the
+# Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid`
+# (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can
+# override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups).
+# @default -- -
+jobDefaults:
+  # -- `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace.
+  concurrencyPolicy: ""
+  # -- Number of successful finished Jobs to keep per CronJob.
+  successfulJobsHistoryLimit: null
+  # -- Number of failed finished Jobs to keep per CronJob.
+  failedJobsHistoryLimit: null
+  # -- Seconds after which a finished Job and its pods are deleted. Applies to the Jobs
+  # created by the CronJobs and to the hook Jobs of the chart.
+  ttlSecondsAfterFinished: null
+
 # -- The name of the service account used by the platform services.
 serviceAccount:
   name: "default"
@@ -22,7 +55,7 @@ backend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-backend
     pullPolicy: IfNotPresent
-    tag: "v1.133.0"
+    tag: "v1.138.5"
 
   settings:
     multiTenancyMode: "dynamic_schema"
@@ -66,6 +99,33 @@ backend:
     # -- ClickHouse only. Free-disk headroom required while repartitioning interaction data, as a multiple of the data size.
     interactionRepartitionDiskHeadroomFactor: 1.3
 
+  # -- If true, the backend serves its OpenAPI schema and interactive docs.
+  openapiEnabled: false
+
+  # -- Startup probe of the backend. Liveness and readiness checks only start once it
+  # succeeds, so a slow start (migrations, model loading) does not get the pod killed.
+  # The default allows up to 6 minutes. Set it to null to disable it.
+  startupProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 10
+    failureThreshold: 36
+  # -- Liveness probe of the backend.
+  livenessProbe:
+    httpGet:
+      path: /healthz
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 15
+  # -- Readiness probe of the backend.
+  readinessProbe:
+    httpGet:
+      path: /readyz
+      port: http
+    initialDelaySeconds: 30
+    periodSeconds: 10
+
   podAnnotations: { }
   podLabels: { }
 
@@ -108,9 +168,11 @@ backend:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the backend and of its `migrations` init container.
   resources:
     requests:
       cpu: 50m
+      memory: 768Mi
     limits:
       memory: 1024Mi
 
@@ -130,9 +192,11 @@ backend:
         port: http
       initialDelaySeconds: 10
       periodSeconds: 10
+    # -- Resources of the backend scheduler.
     resources:
       requests:
         cpu: 50m
+        memory: 1Gi
       limits:
         memory: 2048Mi
 
@@ -222,7 +286,7 @@ frontend:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-frontend
     pullPolicy: IfNotPresent
-    tag: "v2.17.0"
+    tag: "v2.20.5"
 
   v2:
     # -- If true, also deploy the legacy v1 frontend.
@@ -234,6 +298,14 @@ frontend:
       repository: ghcr.io/nebuly-ai/nebuly-frontend
       pullPolicy: IfNotPresent
       tag: "v1.84.8"
+    # -- Settings of the `populate-env-json` init container of the legacy v1 frontend.
+    # @default -- -
+    initContainer:
+      # -- Resources of the init container. Set to `null` for no resources.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
   podAnnotations: { }
   podLabels: { }
 
@@ -266,9 +338,11 @@ frontend:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the frontend containers (v2 and the legacy v1).
   resources:
     requests:
       cpu: 50m
+      memory: 128Mi
     limits:
       memory: 150Mi
   nodeSelector: { }
@@ -317,7 +391,7 @@ eventIngestion:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-event-ingestion
     pullPolicy: IfNotPresent
-    tag: "v1.19.4"
+    tag: "v1.19.5"
 
   podAnnotations: { }
   podLabels: { }
@@ -351,9 +425,11 @@ eventIngestion:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
+  # -- Resources of the event ingestion container.
   resources:
     requests:
       cpu: 50m
+      memory: 128Mi
     limits:
       memory: 256Mi
   nodeSelector: { }
@@ -401,7 +477,7 @@ ingestionWorker:
   # -- Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
   fullnameOverride: ""
 
@@ -452,7 +528,19 @@ ingestionWorker:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-ingestion-worker
     pullPolicy: IfNotPresent
-    tag: v1.115.9
+    tag: v1.117.7
+
+  # -- Liveness probe of the ingestion worker. The health check takes about half a second,
+  # and longer on a busy node, so the timeout is above the 1s Kubernetes default.
+  livenessProbe:
+    exec:
+      command:
+        - python
+        - app/health_check.py
+        - "60" # max allowed stale seconds
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 10
 
   podAnnotations: { }
   podLabels: { }
@@ -605,12 +693,26 @@ aiModels:
     image:
       repository: ghcr.io/nebuly-ai/nebuly-models-sync
       pullPolicy: IfNotPresent
-      tag: v0.4.1
+      tag: v0.4.3
+    # -- Resources of the models sync container.
     resources:
       requests:
+        cpu: 250m
         memory: 4Gi
       limits:
         memory: 18Gi
+    # -- Store the downloaded models on a generic ephemeral volume mounted on `/tmp`,
+    # instead of the node disk. Use it where the node ephemeral storage of a pod is
+    # limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod.
+    # @default -- -
+    ephemeralVolume:
+      # -- If True, mount the ephemeral volume. The pod also gets `fsGroup: 1000`,
+      # unless `podSecurityContext` sets one.
+      enabled: false
+      # -- Size of the volume. It must hold the largest model.
+      size: 128Gi
+      # -- Storage class of the volume. Empty uses the cluster default.
+      storageClassName: ""
     securityContext:
       runAsNonRoot: true
       allowPrivilegeEscalation: false
@@ -626,7 +728,7 @@ aiModels:
     # Example:
     # - name: MY_ENV_VAR
     #   value: "my-value"
-    env: { }
+    env: [ ]
     podSecurityContext:
       runAsNonRoot: true
     # -- Additional volumes
@@ -674,6 +776,10 @@ fullProcessing:
   # running Deployment.
   enabled: false
 
+  # -- Number of full-processing replicas. Must be 0 or 1.
+  # Set it to 0 to stop the processing without removing the Deployment.
+  replicaCount: 1
+
   settings:
     # -- Seconds of delay between processing.
     processingDelaySeconds: 0
@@ -683,6 +789,16 @@ fullProcessing:
       cpu: 1
     limits:
       nvidia.com/gpu: 1
+
+  # -- Settings of the `pre-start-models` init container, which downloads the AI models
+  # before the full-processing container starts.
+  # @default -- -
+  initContainer:
+    # -- Resources of the init container. It runs before the GPU container, so the pod
+    # requests the larger of the two. Set to `null` for no resources.
+    resources:
+      requests:
+        cpu: 1
 
   fullnameOverride: ""
 
@@ -701,7 +817,7 @@ fullProcessing:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
   # Additional volumes
   volumes: [ ]
@@ -752,6 +868,15 @@ fullProcessing:
 primaryProcessing:
   # -- The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule.
   schedule: "0 23 * * *" # Every day at 11:00 PM
+  # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+  # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+  # Empty or null values are not set.
+  # @default -- -
+  cronJob:
+    concurrencyPolicy: ""
+    successfulJobsHistoryLimit: null
+    failedJobsHistoryLimit: null
+    ttlSecondsAfterFinished: null
   # -- The timezone of the CronJob.
   # If not provided, the default timezone of the Kubernetes cluster will be used.
   timezone: ""
@@ -761,11 +886,11 @@ primaryProcessing:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
-    tag: v1.115.9
+    tag: v1.117.7
 
   # -- Settings of the PVC used to cache AI models.
   modelsCache:
@@ -815,6 +940,16 @@ primaryProcessing:
     limits:
       nvidia.com/gpu: 1
 
+  # -- Settings of the `pre-start-models` init container, which downloads the AI models
+  # before the primary processing container starts.
+  # @default -- -
+  initContainer:
+    # -- Resources of the init container. It runs before the GPU container, so the pod
+    # requests the larger of the two. Set to `null` for no resources.
+    resources:
+      requests:
+        cpu: 1
+
   # -- Set to True when running on multiple GPUs.
   hostIPC: false
 
@@ -831,6 +966,15 @@ monitoring:
   enabled: false
   # -- The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule.
   schedule: "0 22 * * *" # Every day at 10:00 PM
+  # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+  # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+  # Empty or null values are not set.
+  # @default -- -
+  cronJob:
+    concurrencyPolicy: ""
+    successfulJobsHistoryLimit: null
+    failedJobsHistoryLimit: null
+    ttlSecondsAfterFinished: null
   # -- The timezone of the CronJob.
   # If not provided, the default timezone of the Kubernetes cluster will be used.
   timezone: ""
@@ -849,7 +993,7 @@ monitoring:
   # Example:
   # - name: MY_ENV_VAR
   #   value: "my-value"
-  env: { }
+  env: [ ]
 
     
   image:
@@ -870,9 +1014,11 @@ monitoring:
     runAsNonRoot: true
     fsGroup: 101
 
+  # -- Resources of the monitoring container.
   resources:
     requests:
       cpu: 50m
+      memory: 256Mi
     limits:
       memory: 512Mi
 
@@ -1001,6 +1147,10 @@ kafka:
   kraft: enabled
 
   affinity: { }
+  # -- Extra labels of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the Kafka (brokers, controllers and entity operator) pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   # -- The storage class used for Kafka storage.
   # @default -- -
@@ -1040,6 +1190,21 @@ kafka:
       requests:
         cpu: 100m
         memory: 1024Mi
+  # Settings of the Strimzi entity operator, which manages the Kafka topics and users.
+  # @default -- -
+  entityOperator:
+    topicOperator:
+      # -- Resources of the topic operator container.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 384Mi
+    userOperator:
+      # -- Resources of the user operator container.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 384Mi
 
   # -- If true, the Kafka clients will use the keep alive feature.
   socketKeepAliveEnabled: true
@@ -1172,7 +1337,26 @@ telemetry:
       # -- Alloy image pull policy.
       pullPolicy: IfNotPresent
     # -- Resources of the Alloy container.
-    resources: {}
+    resources:
+      requests:
+        cpu: 20m
+        memory: 128Mi
+    # -- (list) Tolerations of the Alloy pods. Alloy must run on every node with platform pods
+    # to collect their logs. When not set, Alloy tolerates the Azure spot taint and the
+    # `primaryProcessing.tolerations` and `clickhouse.tolerations`. When set, the list
+    # replaces those defaults: set it to `[]` for no tolerations. On GKE, add the
+    # `cloud.google.com/compute-class` taint of the compute classes the platform uses.
+    # @default -- -
+    tolerations: ~
+    rbac:
+      # -- If True, give Alloy a Role and RoleBinding in the release namespace instead of a
+      # ClusterRole and ClusterRoleBinding, and discover only the pods of that namespace.
+      # All the pods whose logs Alloy collects run in the release namespace.
+      namespaced: false
+    # -- Extra labels of the Alloy pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the Alloy pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
 
 # @default -- -
 auth:
@@ -1180,7 +1364,8 @@ auth:
   adminUserEnabled: false
   # -- The username of the initial admin user.
   adminUserUsername: "admin@nebuly.ai"
-  # -- The password of the initial admin user.
+  # -- The password of the initial admin user. To be provided only when not using an
+  # existing secret (see auth.existingSecret.adminUserPasswordKey value below).
   adminUserPassword: "admin"
   # -- The available login modes. Value must be string with the login mode specified
   # as a comma-separated list. Possible values are: `password`, `microsoft`, `okta`,
@@ -1256,6 +1441,9 @@ auth:
     postgresUserKey: ""
     postgresPasswordKey: ""
     jwtSigningKey: ""
+    # -- Key of the existing secret holding the password of the initial admin user. If empty,
+    # the password is read from the secret created by the chart (auth.adminUserPassword).
+    adminUserPasswordKey: ""
 
   fullnameOverride: ""
 
@@ -1264,7 +1452,7 @@ auth:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-tenant-registry
     pullPolicy: IfNotPresent
-    tag: "v1.29.1"
+    tag: "v1.32.0"
 
   podAnnotations: { }
   podLabels: { }
@@ -1560,21 +1748,75 @@ clickhouse:
 
   affinity: { }
   tolerations: [ ]
+  # -- Topology spread constraints of the ClickHouse server pods, for example to spread
+  # the replicas across zones. Rendered as a template. The operator labels the pods with
+  # `clickhouse.altinity.com/chi`, set to the name of the ClickHouse installation.
+  # @default -- -
+  topologySpreadConstraints: [ ]
+  # Example:
+  # topologySpreadConstraints:
+  #   - maxSkew: 1
+  #     topologyKey: topology.kubernetes.io/zone
+  #     whenUnsatisfiable: DoNotSchedule
+  #     labelSelector:
+  #       matchLabels:
+  #         clickhouse.altinity.com/chi: '{{ include "clickhouse.fullname" . }}'
+  # -- Extra labels of the ClickHouse server pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the ClickHouse server pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   auth:
-    # -- Credentials of the user used by Nebuly to access the ClickHouse database.
+    # -- Credentials of the user used by Nebuly to access the ClickHouse database. The password
+    # is to be provided only when not using an existing secret (see
+    # clickhouse.auth.existingSecret value below).
     nebulyUser:
       username: "nebulyadmin"
       password: "nebuly"
-    # -- Credentials of the user used to create backups.
+    # -- Credentials of the user used to create backups. The password is to be provided only when
+    # not using an existing secret (see clickhouse.auth.existingSecret value below).
     backupsUser:
       username: "backups"
       password: "nebuly"
+    # -- Use an existing secret, in the namespace of the release, for the passwords of the
+    # ClickHouse users. The passwords are then never written in the values, in the manifests
+    # or in the ClickHouseInstallation.
+    # @default -- -
+    existingSecret:
+      # -- Name of the secret. Can be templated.
+      name: ""
+      # -- Key of the password of the Nebuly user. Defaults to `nebuly-user-password`.
+      nebulyUserPasswordKey: ""
+      # -- Key of the password of the backups user. Defaults to `backups-user-password`.
+      backupsUserPasswordKey: ""
+
+  # -- Credentials the ClickHouse operator uses to connect to ClickHouse, for metrics and schema
+  # maintenance. They are stored in the secret `clickhouse-operator-credentials`, in the
+  # namespace of the release, with the keys `username` and `password`. The operator and its
+  # metrics exporter do not start until this secret exists.
+  # @default -- -
+  operatorCredentials:
+    # -- If true, the chart creates the secret with `altinity-clickhouse-operator.secret.username`
+    # and `altinity-clickhouse-operator.secret.password`. Set to false to create the secret
+    # yourself, for example with External Secrets.
+    createSecret: true
 
   # -- Backups configuration.
   backups:
     # -- If True, enable the backups of the ClickHouse database.
     enabled: false
+    # -- Resources of the `clickhouse-backup` sidecar of the ClickHouse pods. Its memory
+    # grows while a backup runs, so it has no limit by default.
+    resources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
+    # -- Resources of the backup and restore CronJob containers, which call the
+    # `clickhouse-backup` sidecar.
+    jobResources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
     restore:
       # -- If True, enable the backup restore cronjob. The cronjob is configured
       # to never run, so it must be manually triggered.
@@ -1601,6 +1843,20 @@ clickhouse:
     schedule: "0 */4 * * *"
     # The day of the week when the full backup is performed (1=Monday, 7=Sunday).
     fullBackupWeekday: 7
+
+    # -- Extra labels of the backup and restore jobs pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the backup and restore jobs pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
+    # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
+    # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
+    # Empty or null values are not set.
+    # @default -- -
+    cronJob:
+      concurrencyPolicy: ""
+      successfulJobsHistoryLimit: null
+      failedJobsHistoryLimit: null
+      ttlSecondsAfterFinished: null
 
     # -- Config of the Azure Storage used for storing backups remotely.
     # @default -- -
@@ -1652,8 +1908,10 @@ clickhouse:
     size: 128Gi
     storageClassName: "default"
 
+  # -- Resources of the ClickHouse server container.
   resources:
     requests:
+      cpu: 1
       memory: 13Gi
     limits:
       memory: 13Gi
@@ -1668,12 +1926,34 @@ clickhouse:
       pullPolicy: IfNotPresent
       tag: "26.8.36"
 
+    # -- Resources of the ClickHouse Keeper container. Without a memory request, the
+    # memory limit is also the request.
     resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
       limits:
         memory: 4Gi
 
     affinity: { }
     tolerations: [ ]
+    # -- Topology spread constraints of the ClickHouse Keeper pods, for example to spread
+    # the replicas across zones. Rendered as a template. The operator labels the pods with
+    # `clickhouse-keeper.altinity.com/chk`, set to the name of the Keeper installation.
+    # @default -- -
+    topologySpreadConstraints: [ ]
+    # Example:
+    # topologySpreadConstraints:
+    #   - maxSkew: 1
+    #     topologyKey: topology.kubernetes.io/zone
+    #     whenUnsatisfiable: DoNotSchedule
+    #     labelSelector:
+    #       matchLabels:
+    #         clickhouse-keeper.altinity.com/chk: '{{ include "clickhouse.fullname" . }}'
+    # -- Extra labels of the ClickHouse Keeper pods, merged with the global `podLabels`.
+    podLabels: { }
+    # -- Extra annotations of the ClickHouse Keeper pods, merged with the global `podAnnotations`.
+    podAnnotations: { }
 
     # -- Additional volumes on the ClickHouse Keeper pods.
     volumes: [ ]
@@ -1692,6 +1972,54 @@ clickhouse:
     storage:
       size: 32Gi
       storageClassName: "default"
+
+# -- Settings of the Altinity ClickHouse operator subchart, deployed when `clickhouse.enabled`
+# is true. See the [chart values](https://github.com/Altinity/clickhouse-operator/tree/master/deploy/helm/clickhouse-operator).
+# @default -- -
+altinity-clickhouse-operator:
+  # The operator credentials secret is created by this chart (see
+  # `clickhouse.operatorCredentials`). `username` and `password` are still read from here.
+  secret:
+    create: false
+  configs:
+    files:
+      config.yaml:
+        clickhouse:
+          access:
+            secret:
+              name: clickhouse-operator-credentials
+  operator:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 128Mi
+    # The operator reads its credentials secret only when it starts, and uses default credentials
+    # if the secret does not exist yet. This variable is not read by the operator: the required
+    # secret reference keeps the container from starting until the secret exists. Keep it if you
+    # set your own `env`.
+    env:
+      - name: CHOP_CREDENTIALS_SECRET_READY
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-operator-credentials
+            key: password
+  metrics:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+    # The metrics exporter reads the same credentials secret when it starts. See `operator.env`.
+    env:
+      - name: CHOP_CREDENTIALS_SECRET_READY
+        valueFrom:
+          secretKeyRef:
+            name: clickhouse-operator-credentials
+            key: password
+  crdHook:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
 
 # -- Settings for controlling the access to the users interactions stored in the
 #  platform.
@@ -1825,6 +2153,14 @@ loki:
         cpu: 500m
         memory: 512Mi
   gateway:
+    # -- The gateway pods have a required anti-affinity on the node hostname, so a
+    # new pod cannot start on the node of the old one. Remove the old pod first,
+    # so that upgrades do not hang on single-node clusters.
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxSurge: 0
+        maxUnavailable: 1
     resources:
       requests:
         cpu: 50m
@@ -1832,6 +2168,21 @@ loki:
       limits:
         cpu: 500m
         memory: 512Mi
+    metrics:
+      resources:
+        requests:
+          cpu: 5m
+          memory: 16Mi
+  memcachedExporter:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 16Mi
+  sidecar:
+    resources:
+      requests:
+        cpu: 5m
+        memory: 128Mi
   # Zero out replica counts of other deployment modes
   backend:
     replicas: 0
@@ -1864,6 +2215,11 @@ collector:
   # -- If True, deploy an OpenTelemetry Collector together with the platform services.
   enabled: true
   mode: deployment
+  # -- Resources of the collector container.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 256Mi
   image:
     repository: "otel/opentelemetry-collector-contrib"
     tag: "0.154.0"
@@ -2040,6 +2396,11 @@ redis:
   # -- Password for the Redis instance.
   auth:
     password: "nebuly"
+
+  # -- Extra labels of the Redis pods, merged with the global `podLabels`.
+  podLabels: { }
+  # -- Extra annotations of the Redis pods, merged with the global `podAnnotations`.
+  podAnnotations: { }
 
   # -- Resources of the Redis deployment.
   resources:

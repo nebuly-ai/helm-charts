@@ -1,0 +1,76 @@
+# In-cluster ClickHouse with Keeper and custom placement (affinity, tolerations and
+# topology spread constraints), and Alloy with its own tolerations and namespaced RBAC.
+
+frontend:
+  backendApiUrl: https://api.example.com
+  authApiUrl: https://auth.example.com
+
+auth:
+  postgresServer: pg.example.com
+  postgresUser: user
+  postgresPassword: pass
+
+analyticDatabase:
+  server: pg.example.com
+  user: user
+  password: pass
+
+openAi:
+  enabled: true
+  endpoint: https://openai.example.com
+  tier1ModelDeployment: tier1
+  tier2ModelDeployment: tier2
+  tier3ModelDeployment: tier3
+
+aiModels:
+  registry: aws_s3
+  aws:
+    bucketName: models-example
+
+clickhouse:
+  enabled: true
+  replicas: 2
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: clickhouse
+      effect: NoSchedule
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: topology.kubernetes.io/zone
+      whenUnsatisfiable: DoNotSchedule
+      labelSelector:
+        matchLabels:
+          clickhouse.altinity.com/chi: '{{ include "clickhouse.fullname" . }}'
+  keeper:
+    enabled: true
+    replicas: 3
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: pool
+                  operator: In
+                  values: [clickhouse]
+    tolerations:
+      - key: dedicated
+        operator: Equal
+        value: clickhouse
+        effect: NoSchedule
+    topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: DoNotSchedule
+        labelSelector:
+          matchLabels:
+            clickhouse-keeper.altinity.com/chk: '{{ include "clickhouse.fullname" . }}'
+
+telemetry:
+  alloy:
+    tolerations:
+      - key: cloud.google.com/compute-class
+        operator: Exists
+        effect: NoSchedule
+    rbac:
+      namespaced: true

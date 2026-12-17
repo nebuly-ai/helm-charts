@@ -8,8 +8,9 @@ metadata:
     {{- include "fullProcessing.labels" . | nindent 4 }}
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
+    argocd.argoproj.io/sync-wave: '1'
 spec:
-  replicas: 1
+  replicas: {{ .Values.fullProcessing.replicaCount }}
   strategy:
     {{- .Values.fullProcessing.deploymentStrategy | toYaml | nindent 4 }}
   selector:
@@ -17,14 +18,14 @@ spec:
       {{- include "fullProcessing.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.fullProcessing.podAnnotations }}
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.fullProcessing.podAnnotations) }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "fullProcessing.labels" . | nindent 8 }}
-        {{- with .Values.fullProcessing.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.fullProcessing.podLabels) }}
+        {{- . | nindent 8 }}
         {{- end }}
     spec:
       serviceAccountName: {{ .Values.serviceAccount.name }}
@@ -50,9 +51,10 @@ spec:
             {{- end }}
             {{- include "ingestionWorker.commonEnv" . | nindent 12 }}
             {{ include "batchJobs.commonEnv" . | nindent 12 }}
+          {{- with (.Values.fullProcessing.initContainer | default dict).resources }}
           resources:
-            requests:
-              cpu: 1
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           volumeMounts:
             - name: vllm-report-usage
               mountPath: /nonexistent

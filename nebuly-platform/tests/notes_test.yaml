@@ -95,3 +95,14 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: ClickHouse
+
+  - it: has no ClickHouse password warnings when the passwords come from an existing secret
+    set:
+      clickhouse.enabled: true
+      clickhouse.auth.existingSecret.name: ch-credentials
+      clickhouse.backups.enabled: true
+      clickhouse.backups.remoteStorage: gcp_bucket
+      clickhouse.backups.gcp.bucketName: backups
+    asserts:
+      - notMatchRegexRaw:
+          pattern: user password is set to the default value
