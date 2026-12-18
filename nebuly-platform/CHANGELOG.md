@@ -1,10 +1,5 @@
 # Changelog
 
-## v1.114.4
-
-### Changed defaults
-* The ingestion worker and full-processing liveness probes run `entrypoints/health_check_cpu.sh` and `entrypoints/health_check_gpu.sh` instead of `python app/health_check.py`. The check is a shell script, so it no longer starts Python on every probe. The other probe settings are unchanged. If your values set `ingestionWorker.livenessProbe.exec.command`, switch it to `entrypoints/health_check_cpu.sh`: `app/health_check.py` will be removed from the image in a future release. The scripts ship in the ingestion worker and inference images from `v1.116.4`: if your values pin an older `ingestionWorker.image.tag` or `primaryProcessing.image.tag`, upgrade the image together with the chart, or the liveness probes fail and the pods restart.
-
 ## v1.114.3
 
 ### Features
