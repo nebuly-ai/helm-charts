@@ -202,3 +202,24 @@ tests:
   # Not covered: monitoring.schedule is rendered unquoted, so a schedule that
   # starts with "*" (for example "*/30 * * * *") produces invalid YAML, and
   # monitoring.timezone is never rendered.
+
+  - it: labels the CronJob, the Job and the pods with the monitoring component
+    set:
+      monitoring.enabled: true
+      monitoring.podLabels:
+        team: data
+    asserts:
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-monitoring
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-monitoring
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: nebuly-monitoring
+            team: data

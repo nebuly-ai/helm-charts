@@ -1,0 +1,5 @@
+{{- if and .Values.networkPolicy.enabled true }}
+{{- $discovery := and .Values.frontend.ingress.enabled .Values.mcpServer.enabled }}
+{{- $rules := include "networkPolicy.httpRules" (dict "root" . "port" "http" "exposed" (or .Values.auth.ingress.enabled $discovery)) }}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "authService.fullname" .) "key" "authService" "selectorLabels" (include "authService.selectorLabels" .) "rules" $rules) }}
+{{- end }}

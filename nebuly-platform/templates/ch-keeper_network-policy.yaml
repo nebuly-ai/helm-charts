@@ -1,0 +1,11 @@
+{{- if and .Values.networkPolicy.enabled .Values.clickhouse.enabled .Values.clickhouse.keeper.enabled }}
+{{- /*
+ClickHouse Keeper accepts the ZooKeeper protocol (2181) from ClickHouse and the operator, and
+every port (Raft 9234 included) from the other Keeper replicas.
+*/}}
+{{- $rules := list
+  (dict "from" (list (dict "podSelector" (dict "matchLabels" (fromYaml (include "networkPolicy.clickhouseLabels" .)))) (fromYaml (include "networkPolicy.clickhouseOperatorPeer" .))) "ports" (list (dict "protocol" "TCP" "port" 2181)))
+  (dict "from" (list (dict "podSelector" (dict "matchLabels" (fromYaml (include "networkPolicy.clickhouseKeeperLabels" .))))))
+}}
+{{- include "networkPolicy.render" (dict "root" . "name" (printf "keeper-%s" (include "clickhouse.fullname" .)) "key" "clickhouseKeeper" "podSelector" (printf "matchLabels:\n%s" (include "networkPolicy.clickhouseKeeperLabels" . | indent 2)) "rules" (toYaml $rules)) }}
+{{- end }}

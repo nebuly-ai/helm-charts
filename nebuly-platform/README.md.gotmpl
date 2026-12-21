@@ -200,6 +200,64 @@ authService:
 </details>
 
 
+## Network policies
+
+Set `networkPolicy.enabled: true` to create Kubernetes NetworkPolicies that only let the
+platform pods receive traffic on the paths below. Your cluster needs a CNI that enforces
+NetworkPolicies, for example Calico, Cilium or Azure Network Policy Manager. Outgoing traffic
+is not restricted.
+
+| Pods | Accept traffic from |
+|------|---------------------|
+| Frontend, frontend v2, backend, auth service, event ingestion, MCP server, Slack bot | Release pods on the HTTP port, plus the configured ingress controller when a chart Ingress routes to the component. |
+| Remote access | The pods of the release, on the HTTP port. |
+| Backend scheduler, ingestion worker, full processing, Alloy | Nothing. |
+| Redis | The backend and the backend scheduler. |
+| ClickHouse | The backend, scheduler, cleanup job, ingestion worker, processing jobs, full processing, monitoring job and remote access (ports 8123 and 9000), the backup jobs (also 7171), the ClickHouse operator and the other ClickHouse replicas. |
+| ClickHouse Keeper | ClickHouse and the operator (port 2181), and the other Keeper replicas. |
+| Kafka (in-cluster) | Event ingestion, ingestion worker, processing jobs, full processing and monitoring job, through the Strimzi `networkPolicyPeers` of the listener. Strimzi creates the policies. |
+
+Every other pod of the release is selected by a default-deny policy. Pods of other releases
+and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are
+not covered: use `collector.networkPolicy` and `loki.networkPolicy`.
+
+Configure `networkPolicy.ingressController` before enabling policies if you use Ingress.
+Empty selectors grant no controller access. A pod selector alone matches only the release
+namespace. With MCP enabled, the frontend Ingress also routes OAuth discovery requests to
+auth and MCP. NetworkPolicies allow the controller to reach their HTTP ports, not individual paths.
+
+Example for Envoy and ingress-nginx in the same namespace, with Prometheus scraping:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/name
+          operator: In
+          values: [envoy, ingress-nginx]
+  monitoring:
+    enabled: true
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prometheus
+```
+
+Use `networkPolicy.extraIngress.<component>` for other callers, for example applications that
+send events to the event ingestion from inside the cluster when it has no Ingress, and
+`networkPolicy.kafkaPeers` for other Kafka clients.
+
+Some network policy engines, such as Azure Network Policy Manager, have no audit mode: a policy
+blocks traffic as soon as it is applied. Check the traffic of your installation (for example
+callers you added outside the chart) before turning the policies on. Health probes come from the
+kubelet on the node, which Calico and Azure Network Policy Manager always allow. With some
+Cilium setups you may need to allow the host explicitly.
+
+
 ## Uninstalling the Chart
 
 To uninstall/delete the `my-release` deployment:

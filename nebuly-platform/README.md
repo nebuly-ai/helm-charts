@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.3](https://img.shields.io/badge/Version-1.114.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.4](https://img.shields.io/badge/Version-1.114.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -194,6 +194,63 @@ authService:
             pathType: Prefix
 ```
 </details>
+
+## Network policies
+
+Set `networkPolicy.enabled: true` to create Kubernetes NetworkPolicies that only let the
+platform pods receive traffic on the paths below. Your cluster needs a CNI that enforces
+NetworkPolicies, for example Calico, Cilium or Azure Network Policy Manager. Outgoing traffic
+is not restricted.
+
+| Pods | Accept traffic from |
+|------|---------------------|
+| Frontend, frontend v2, backend, auth service, event ingestion, MCP server, Slack bot | Release pods on the HTTP port, plus the configured ingress controller when a chart Ingress routes to the component. |
+| Remote access | The pods of the release, on the HTTP port. |
+| Backend scheduler, ingestion worker, full processing, Alloy | Nothing. |
+| Redis | The backend and the backend scheduler. |
+| ClickHouse | The backend, scheduler, cleanup job, ingestion worker, processing jobs, full processing, monitoring job and remote access (ports 8123 and 9000), the backup jobs (also 7171), the ClickHouse operator and the other ClickHouse replicas. |
+| ClickHouse Keeper | ClickHouse and the operator (port 2181), and the other Keeper replicas. |
+| Kafka (in-cluster) | Event ingestion, ingestion worker, processing jobs, full processing and monitoring job, through the Strimzi `networkPolicyPeers` of the listener. Strimzi creates the policies. |
+
+Every other pod of the release is selected by a default-deny policy. Pods of other releases
+and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are
+not covered: use `collector.networkPolicy` and `loki.networkPolicy`.
+
+Configure `networkPolicy.ingressController` before enabling policies if you use Ingress.
+Empty selectors grant no controller access. A pod selector alone matches only the release
+namespace. With MCP enabled, the frontend Ingress also routes OAuth discovery requests to
+auth and MCP. NetworkPolicies allow the controller to reach their HTTP ports, not individual paths.
+
+Example for Envoy and ingress-nginx in the same namespace, with Prometheus scraping:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/name
+          operator: In
+          values: [envoy, ingress-nginx]
+  monitoring:
+    enabled: true
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prometheus
+```
+
+Use `networkPolicy.extraIngress.<component>` for other callers, for example applications that
+send events to the event ingestion from inside the cluster when it has no Ingress, and
+`networkPolicy.kafkaPeers` for other Kafka clients.
+
+Some network policy engines, such as Azure Network Policy Manager, have no audit mode: a policy
+blocks traffic as soon as it is applied. Check the traffic of your installation (for example
+callers you added outside the chart) before turning the policies on. Health probes come from the
+kubelet on the node, which Calico and Azure Network Policy Manager always allow. With some
+Cilium setups you may need to allow the host explicitly.
 
 ## Uninstalling the Chart
 
@@ -736,6 +793,17 @@ The command removes all the Kubernetes components associated with the chart and 
 | monitoring.schedule | string | `"0 22 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
 | monitoring.timezone | string | `""` | The timezone of the CronJob. If not provided, the default timezone of the Kubernetes cluster will be used. |
 | namespaceOverride | string | `""` | Override the namespace. |
+| networkPolicy | object | - | Kubernetes NetworkPolicies that restrict the incoming traffic of the platform pods to the known paths. They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or Azure Network Policy Manager). Outgoing traffic is not restricted. See the "Network policies" section of the README before turning them on. |
+| networkPolicy.enabled | bool | `false` | If True, create the NetworkPolicies. Every pod of the chart then only accepts the traffic listed in the README. Pods of other releases and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are not covered: use the `networkPolicy` values of their subcharts (`collector.networkPolicy`, `loki.networkPolicy`). |
+| networkPolicy.extraIngress | object | `{}` | Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)) added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`, `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`, `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`. For Kafka, use `networkPolicy.kafkaPeers`. |
+| networkPolicy.ingressController | object | - | Pods allowed to reach the components exposed through an Ingress (frontend, backend, auth service, event ingestion, MCP server, Slack bot), on their HTTP port only. Empty selectors grant no controller access. Configure at least one selector for Ingress traffic. A pod selector alone matches only pods in the release namespace. |
+| networkPolicy.ingressController.namespaceSelector | object | `{}` | Namespace selector of the ingress controller pods, for example `{matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}`. |
+| networkPolicy.ingressController.podSelector | object | `{}` | Pod selector of the ingress controller pods, for example `{matchLabels: {app.kubernetes.io/name: ingress-nginx}}`. |
+| networkPolicy.kafkaPeers | list | `[]` | Extra [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) allowed to reach the in-cluster Kafka brokers, on top of the platform pods that use Kafka. Strimzi creates the Kafka NetworkPolicies from this list. |
+| networkPolicy.monitoring | object | - | Access of a metrics scraper (for example Prometheus) to every port of the platform pods. |
+| networkPolicy.monitoring.enabled | bool | `false` | If True, allow the pods selected below to reach every port of the platform pods, ClickHouse and ClickHouse Keeper included. |
+| networkPolicy.monitoring.namespaceSelector | object | `{}` | Namespace selector of the scraper pods, for example `{matchLabels: {kubernetes.io/metadata.name: prometheus}}`. Empty means the release namespace. |
+| networkPolicy.monitoring.podSelector | object | `{}` | Pod selector of the scraper pods. Empty means every pod of the selected namespaces. |
 | openAi | object | - | Optional configuration for the OpenAI integration. If enabled, the specified models on the OpenAI resource will be used to process the collected data. Both OpenAI and Azure OpenAI are supported. |
 | openAi.apiKey | string | `""` | The primary API Key of the OpenAI resource, used for authentication. To be provided only when not using an existing secret (see openAi.existingSecret value below). |
 | openAi.apiVersion | string | `"2025-03-01-preview"` | The version of the APIs to use. Used only for Azure OpenAI. |

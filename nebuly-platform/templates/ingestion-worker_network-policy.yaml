@@ -1,0 +1,4 @@
+{{- if and .Values.networkPolicy.enabled true }}
+{{- /* Nothing calls this component: only the monitoring rule and networkPolicy.extraIngress apply. */}}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "ingestionWorker.fullname" .) "key" "ingestionWorker" "selectorLabels" (include "ingestionWorker.selectorLabels" .)) }}
+{{- end }}

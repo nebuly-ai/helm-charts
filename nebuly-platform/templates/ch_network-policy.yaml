@@ -1,0 +1,15 @@
+{{- if and .Values.networkPolicy.enabled .Values.clickhouse.enabled }}
+{{- /*
+ClickHouse accepts SQL (HTTP 8123, native 9000) from the platform pods that query it and from
+the operator, every port from the other ClickHouse replicas (interserver 9009 included) and,
+for the backup jobs, the clickhouse-backup REST API (7171) as well.
+*/}}
+{{- $clients := include "networkPolicy.componentsPeer" (dict "root" . "components" (fromYamlArray (include "networkPolicy.clickhouseClients" .))) }}
+{{- $backups := include "networkPolicy.componentsPeer" (dict "root" . "components" (list "clickhouse")) }}
+{{- $rules := list
+  (dict "from" (list (fromYaml $clients) (fromYaml (include "networkPolicy.clickhouseOperatorPeer" .))) "ports" (list (dict "protocol" "TCP" "port" 8123) (dict "protocol" "TCP" "port" 9000)))
+  (dict "from" (list (fromYaml $backups)) "ports" (list (dict "protocol" "TCP" "port" 8123) (dict "protocol" "TCP" "port" 9000) (dict "protocol" "TCP" "port" 7171)))
+  (dict "from" (list (dict "podSelector" (dict "matchLabels" (fromYaml (include "networkPolicy.clickhouseLabels" .))))))
+}}
+{{- include "networkPolicy.render" (dict "root" . "name" (include "clickhouse.fullname" .) "key" "clickhouse" "podSelector" (printf "matchLabels:\n%s" (include "networkPolicy.clickhouseLabels" . | indent 2)) "rules" (toYaml $rules)) }}
+{{- end }}

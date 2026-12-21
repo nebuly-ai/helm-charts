@@ -1,0 +1,4 @@
+{{- if and .Values.networkPolicy.enabled (include "alloy.enabled" .) }}
+{{- /* Nothing calls this component: only the monitoring rule and networkPolicy.extraIngress apply. */}}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "alloy.fullname" .) "key" "alloy" "selectorLabels" (include "alloy.selectorLabels" .)) }}
+{{- end }}

@@ -43,6 +43,51 @@ serviceAccount:
   create: false
   annotations: { }
 
+# -- Kubernetes NetworkPolicies that restrict the incoming traffic of the platform pods to the
+# known paths. They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or
+# Azure Network Policy Manager). Outgoing traffic is not restricted. See the
+# "Network policies" section of the README before turning them on.
+# @default -- -
+networkPolicy:
+  # -- If True, create the NetworkPolicies. Every pod of the chart then only accepts the traffic
+  # listed in the README. Pods of other releases and other workloads in the namespace are not
+  # affected. The OpenTelemetry collector and Loki are not covered: use the `networkPolicy`
+  # values of their subcharts (`collector.networkPolicy`, `loki.networkPolicy`).
+  enabled: false
+  # -- Pods allowed to reach the components exposed through an Ingress (frontend, backend,
+  # auth service, event ingestion, MCP server, Slack bot), on their HTTP port only. Empty
+  # selectors grant no controller access. Configure at least one selector for Ingress traffic.
+  # A pod selector alone matches only pods in the release namespace.
+  # @default -- -
+  ingressController:
+    # -- Namespace selector of the ingress controller pods, for example
+    # `{matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}`.
+    namespaceSelector: { }
+    # -- Pod selector of the ingress controller pods, for example
+    # `{matchLabels: {app.kubernetes.io/name: ingress-nginx}}`.
+    podSelector: { }
+  # -- Access of a metrics scraper (for example Prometheus) to every port of the platform pods.
+  # @default -- -
+  monitoring:
+    # -- If True, allow the pods selected below to reach every port of the platform pods,
+    # ClickHouse and ClickHouse Keeper included.
+    enabled: false
+    # -- Namespace selector of the scraper pods, for example
+    # `{matchLabels: {kubernetes.io/metadata.name: prometheus}}`. Empty means the release namespace.
+    namespaceSelector: { }
+    # -- Pod selector of the scraper pods. Empty means every pod of the selected namespaces.
+    podSelector: { }
+  # -- Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec))
+  # added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`,
+  # `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`,
+  # `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`.
+  # For Kafka, use `networkPolicy.kafkaPeers`.
+  extraIngress: { }
+  # -- Extra [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)
+  # allowed to reach the in-cluster Kafka brokers, on top of the platform pods that use Kafka.
+  # Strimzi creates the Kafka NetworkPolicies from this list.
+  kafkaPeers: [ ]
+
 backend:
   # -- Optionally, the base path of the Backend API when running behind a reverse proxy
   # with a path prefix. Example: "/backend-service"

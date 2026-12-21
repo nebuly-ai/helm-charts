@@ -1,0 +1,74 @@
+# Network policies on, with every component that gets a policy, a restricted ingress
+# controller, monitoring and extra rules.
+frontend:
+  backendApiUrl: "https://api.example.com"
+  authApiUrl: "https://auth.example.com"
+  rootUrl: "https://app.example.com"
+  ingress:
+    enabled: true
+  v2:
+    enabled: true
+backend:
+  ingress:
+    enabled: true
+auth:
+  postgresServer: "pg.example.com"
+  postgresUser: "user"
+  postgresPassword: "pass"  # gitleaks:allow
+analyticDatabase:
+  server: "pg.example.com"
+  user: "user"
+  password: "pass"  # gitleaks:allow
+openAi:
+  enabled: true
+  endpoint: "https://openai.example.com"
+  tier1ModelDeployment: "tier1"
+  tier2ModelDeployment: "tier2"
+  tier3ModelDeployment: "tier3"
+aiModels:
+  registry: aws_s3
+  aws:
+    bucketName: "models-example"
+clickhouse:
+  enabled: true
+  keeper:
+    enabled: true
+fullProcessing:
+  enabled: true
+monitoring:
+  enabled: true
+mcpServer:
+  enabled: true
+remoteAccess:
+  enabled: true
+slackBot:
+  enabled: true
+  publicUrl: "https://slack.example.com"
+  encryptionKey: "encryption-key"  # gitleaks:allow
+networkPolicy:
+  enabled: true
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: ingress-nginx
+  monitoring:
+    enabled: true
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prometheus
+  extraIngress:
+    eventIngestion:
+      - from:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: customer-apps
+        ports:
+          - protocol: TCP
+            port: http
+  kafkaPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kafka-tools
