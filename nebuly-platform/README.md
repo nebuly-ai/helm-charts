@@ -202,47 +202,39 @@ init containers of the ingestion worker and backend pods, while the rest of the 
 running, including the backend scheduler and the processing jobs that read the tables being
 migrated.
 
-To run the migrations with nothing else using the databases, set `preUpgrade.enabled: true`.
-The chart then has a `pre-upgrade` hook that runs before the new version is applied:
+To stop the workloads that use the databases while the migrations run, set
+`preUpgrade.enabled: true`. How it works depends on the tool that applies the chart.
 
-1. If the ingestion worker and backend images do not change, it does nothing, so upgrades that
-   only change other values do not stop the platform. To run it on every upgrade, set
-   `preUpgrade.onlyWhenImagesChange: false`.
-2. It stops the backend scheduler, the ingestion worker and the processing: the full-processing
-   Deployment, or the process-all CronJob together with any run in progress, which is killed.
-   They are deleted, and the upgrade creates them again.
-3. It runs the ingestion worker migrations, then the backend migrations, as the Jobs
-   `<release-name>-worker-migrations` and `<release-name>-backend-migrations`. Their logs are
-   also printed in the logs of the hook Job, `<release-name>-pre-upgrade`.
+### Helm and Flux
 
-The workloads start again with the new version once the migrations succeeded. Events keep
-being collected while the ingestion worker is stopped, and are processed once it is back.
+When an upgrade changes the ingestion worker or backend image, the chart adds `pre-upgrade`
+hooks that run before the new version is applied:
 
-The upgrade waits for the migrations, which can take several minutes on large databases. Give it
-a timeout long enough for them, at most `preUpgrade.activeDeadlineSeconds`:
+1. `<release-name>-stop-workloads` deletes the backend scheduler, the ingestion worker and the
+   processing: the full-processing Deployment, or the process-all CronJob. It then kills every
+   process-all run in progress, including those started by hand with
+   `kubectl create job --from=cronjob/...`. It waits until their pods are gone.
+2. `<release-name>-worker-migrations` runs the ingestion worker migrations.
+3. `<release-name>-backend-migrations` runs the backend migrations, some of which read the
+   ingestion worker tables.
+
+The upgrade then creates the stopped workloads again, with the new version. Reprocess and reset
+runs are not stopped: do not run them during an upgrade. Events keep being
+collected while the ingestion worker is stopped, and are processed once it is back.
+
+The chart compares the images with the running ones, so upgrades that do not change them do not
+stop anything. To run the hooks on every upgrade, set `preUpgrade.onlyWhenImagesChange: false`.
+
+Helm waits for each hook up to the upgrade timeout, and the migrations can take several minutes
+on large databases. Pass a `--timeout` long enough for them:
 
 ```bash
 helm upgrade <release-name> oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
   -n <namespace> -f values.yaml --timeout 60m
 ```
 
-If a migration fails, the upgrade fails and the stopped workloads stay stopped, so that nothing
-runs on a partly migrated database. Check the logs of the failed Job, fix the cause and run the
-upgrade again: the migrations continue from where they stopped. If the hook ran out of time while
-a migration was running, the migration Job keeps running, and the next upgrade waits for it. Do not roll back, and do not
-pass `--atomic` (`--rollback-on-failure` in Helm 4): the previous version may not work with the
-migrated databases.
-
-### Flux
-
-Flux runs the hook like `helm upgrade`. In the `HelmRelease`:
-
-* Set `spec.timeout` (or `spec.upgrade.timeout`) long enough for the migrations. The Flux default
-  is 5 minutes.
-* Do not let Flux remediate a failed upgrade: keep `spec.upgrade.remediation.retries` at `0`,
-  the default. A rollback would start the previous version on the migrated databases. Fix the
-  cause and let Flux upgrade again, for example with `flux reconcile helmrelease <name> --force`.
-* Keep `spec.upgrade.disableHooks` unset or `false`.
+With Flux, set `spec.timeout` (or `spec.upgrade.timeout`) in the `HelmRelease`: the Flux default
+is 5 minutes.
 
 ```yaml
 apiVersion: helm.toolkit.fluxcd.io/v2
@@ -254,15 +246,31 @@ spec:
       enabled: true
 ```
 
+If a migration fails, the upgrade fails and the stopped workloads stay stopped, so that nothing
+runs on a partly migrated database. Check the logs of the failed Job, fix the cause and run the
+upgrade again: the migrations continue from where they stopped. Do not roll back: the previous
+version may not work with the migrated databases. So do not pass `--atomic`
+(`--rollback-on-failure` in Helm 4), and with Flux keep `spec.upgrade.remediation.retries` at
+`0`, the default.
+
 ### ArgoCD
 
-ArgoCD runs the hook as a `PreSync` hook, on every sync, the first one included. On the first
-sync, before the platform is installed, the hook does nothing and the init containers run the
-migrations. On later syncs, the hook only stops the platform when the ingestion worker or
-backend image changes. Keep `preUpgrade.onlyWhenImagesChange: true` with ArgoCD.
+ArgoCD renders the chart with `helm template`, so the chart cannot compare the images with the
+running ones. Instead, every sync:
 
-ArgoCD waits for the hook without a timeout: `preUpgrade.activeDeadlineSeconds` bounds it. Do not
-use the ArgoCD rollback to go back to a version older than the migrated databases.
+1. Runs `<release-name>-stop-workloads` as a `Sync` hook in wave 0. It deletes the backend
+   scheduler and the processing (the full-processing Deployment, or the process-all CronJob),
+   kills every process-all run in progress, and waits until their pods are gone. Reprocess and
+   reset runs are not stopped: do not run them during a sync that migrates.
+2. Applies the ingestion worker in wave 1. When its image changes, its old pods stop first and
+   the `migrations` init container of the new pod runs the migrations.
+3. Applies the full-processing Deployment in wave 2 and the backend in wave 3, whose `migrations`
+   init container runs the backend migrations.
+4. Applies the backend scheduler and the process-all CronJob in wave 4.
+
+ArgoCD waits for each wave to be ready before the next one, so the scheduler and the processing
+only start once the migrations are done. Every sync restarts them, even when the images do not
+change.
 
 ## Uninstalling the Chart
 
@@ -275,10 +283,10 @@ helm uninstall my-release
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
 With `preUpgrade.enabled`, the resources of the pre-upgrade hook are not part of the release and
-stay. Remove them with:
+can stay. Remove them with:
 
 ```bash
-kubectl -n <namespace> delete serviceaccount,role,rolebinding,configmap,job \
+kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
   -l app.kubernetes.io/component=nebuly-pre-upgrade
 ```
 
@@ -828,12 +836,15 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,configmap,job \
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
-| preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":false,"onlyWhenImagesChange":true,"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"128Mi"}},"workerMigrations":{"resources":{}}}` | Pre-upgrade hooks settings. See the Upgrades section of the README. |
-| preUpgrade.activeDeadlineSeconds | int | `3600` | Seconds the pre-upgrade hook can run, migrations included, before it fails, which fails the upgrade. |
+| preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":false,"image":{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.35.1"},"onlyWhenImagesChange":true,"podSecurityContext":{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532},"resources":{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"workerMigrations":{"resources":{}}}` | Pre-upgrade hook settings. See the Upgrades section of the README. |
+| preUpgrade.activeDeadlineSeconds | int | `3600` | Seconds each migration Job, and each of the two steps of the Job that stops the workloads, can run before it fails, which fails the upgrade. |
 | preUpgrade.backendMigrations.resources | object | `{}` | Resources of the backend migrations Job. When empty, `backend.resources`. |
-| preUpgrade.enabled | bool | `false` | If true, an upgrade that changes the ingestion worker or backend image first stops the backend scheduler, the ingestion worker and the processing (the full-processing Deployment, or the process-all CronJob and any run in progress), then runs the ingestion worker and backend database migrations as Jobs. The new version of the workloads starts only once the migrations succeeded. The upgrade waits for the migrations: give it a timeout long enough for them. |
-| preUpgrade.onlyWhenImagesChange | bool | `true` | If true, the hook does nothing when the ingestion worker and backend images do not change, so upgrades and ArgoCD syncs that only change other values do not stop the platform. |
-| preUpgrade.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"128Mi"}}` | Resources of the pre-upgrade hook Job. |
+| preUpgrade.enabled | bool | `false` | If true, stop the workloads that use the databases while the migrations of an upgrade run. With Helm and Flux, an upgrade that changes the ingestion worker or backend image first deletes the backend scheduler, the ingestion worker, the processing (the full-processing Deployment or the process-all CronJob) and every process-all run in progress. It then runs the ingestion worker and backend migrations as Jobs, and the upgrade creates the workloads again. The upgrade waits for the migrations: give it a timeout long enough for them. With ArgoCD, every sync deletes the backend scheduler, the processing and the process-all runs first, and creates them again once the ingestion worker and the backend, which run the migrations, are ready. |
+| preUpgrade.image | object | `{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.35.1"}` | Image with kubectl, used to stop the workloads. |
+| preUpgrade.onlyWhenImagesChange | bool | `true` | If true, upgrades with Helm and Flux that do not change the ingestion worker and backend images do not stop anything. Not used by ArgoCD. |
+| preUpgrade.podSecurityContext | object | `{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532}` | Pod security context of the Job that stops the workloads. The kubectl image runs as root unless a user is set. |
+| preUpgrade.resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}}` | Resources of the Job that stops the workloads. |
+| preUpgrade.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}` | Security context of the container that stops the workloads. |
 | preUpgrade.workerMigrations.resources | object | `{}` | Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
 | primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |

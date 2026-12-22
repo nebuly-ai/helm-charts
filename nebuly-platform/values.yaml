@@ -1670,26 +1670,48 @@ ingestion:
       limits:
         memory: 512Mi
 
-# -- Pre-upgrade hooks settings. See the Upgrades section of the README.
+# -- Pre-upgrade hook settings. See the Upgrades section of the README.
 preUpgrade:
-  # -- If true, an upgrade that changes the ingestion worker or backend image first stops the
-  # backend scheduler, the ingestion worker and the processing (the full-processing Deployment, or
-  # the process-all CronJob and any run in progress), then runs the ingestion worker and backend
-  # database migrations as Jobs. The new version of the workloads starts only once the migrations
-  # succeeded. The upgrade waits for the migrations: give it a timeout long enough for them.
+  # -- If true, stop the workloads that use the databases while the migrations of an upgrade run.
+  # With Helm and Flux, an upgrade that changes the ingestion worker or backend image first deletes
+  # the backend scheduler, the ingestion worker, the processing (the full-processing Deployment or
+  # the process-all CronJob) and every process-all run in progress. It then runs the ingestion worker
+  # and backend migrations as Jobs, and the upgrade creates the workloads again. The upgrade waits
+  # for the migrations: give it a timeout long enough for them. With ArgoCD, every sync deletes the
+  # backend scheduler, the processing and the process-all runs first, and creates them again once
+  # the ingestion worker and the backend, which run the migrations, are ready.
   enabled: false
-  # -- If true, the hook does nothing when the ingestion worker and backend images do not change,
-  # so upgrades and ArgoCD syncs that only change other values do not stop the platform.
+  # -- If true, upgrades with Helm and Flux that do not change the ingestion worker and backend
+  # images do not stop anything. Not used by ArgoCD.
   onlyWhenImagesChange: true
-  # -- Seconds the pre-upgrade hook can run, migrations included, before it fails, which fails the upgrade.
+  # -- Seconds each migration Job, and each of the two steps of the Job that stops the workloads, can
+  # run before it fails, which fails the upgrade.
   activeDeadlineSeconds: 3600
-  # -- Resources of the pre-upgrade hook Job.
+  # -- Image with kubectl, used to stop the workloads.
+  image:
+    repository: registry.k8s.io/kubectl
+    tag: v1.35.1
+    pullPolicy: IfNotPresent
+  # -- Pod security context of the Job that stops the workloads. The kubectl image runs as root
+  # unless a user is set.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+  # -- Security context of the container that stops the workloads.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Resources of the Job that stops the workloads.
   resources:
     requests:
       cpu: 10m
-      memory: 128Mi
+      memory: 64Mi
     limits:
-      memory: 256Mi
+      memory: 128Mi
   workerMigrations:
     # -- Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`.
     resources: { }

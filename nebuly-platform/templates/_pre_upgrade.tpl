@@ -1,14 +1,16 @@
 {{/*
-Migration Jobs that the pre-upgrade hook creates, in order, after stopping the workloads.
-They are not hooks themselves: the hook creates them only when the upgrade needs them. They have
-no owner, so that deleting the hook Job of a failed upgrade never kills a migration still running.
+*********************************************************************
+* Pre-upgrade hook
+*********************************************************************
 */}}
-{{- define "preUpgrade.workerMigrationsName" -}}
-{{- printf "%s-%s" .Release.Name "worker-migrations" | trunc 63 | trimSuffix "-" }}
+{{- define "preUpgrade.labels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+helm.sh/chart: {{ include "nebuly-platform.chart" . }}
+app.kubernetes.io/component: nebuly-pre-upgrade
 {{- end }}
 
-{{- define "preUpgrade.backendMigrationsName" -}}
-{{- printf "%s-%s" .Release.Name "backend-migrations" | trunc 63 | trimSuffix "-" }}
+{{- define "preUpgrade.fullname" -}}
+{{- printf "%s-%s" .Release.Name "pre-upgrade" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{- define "preUpgrade.backendImage" -}}
@@ -19,139 +21,101 @@ no owner, so that deleting the hook Job of a failed upgrade never kills a migrat
 {{- printf "%s:%s" .Values.ingestionWorker.image.repository (.Values.ingestionWorker.image.tag | default .Chart.AppVersion) }}
 {{- end }}
 
-{{- define "preUpgrade.workerMigrationsJob" -}}
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ include "preUpgrade.workerMigrationsName" . }}
-  namespace: {{ include "nebuly-platform.namespace" . }}
-  labels:
-    {{- include "preUpgrade.migrationLabels" . | nindent 4 }}
-spec:
-  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
-  {{- . | nindent 2 }}
-  {{- end }}
-  # A failed migration fails the upgrade instead of being retried on a partly migrated schema.
-  backoffLimit: 0
-  activeDeadlineSeconds: {{ .Values.preUpgrade.activeDeadlineSeconds }}
-  template:
-    metadata:
-      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.ingestionWorker.podAnnotations) }}
-      annotations:
-        {{- . | nindent 8 }}
-      {{- end }}
-      labels:
-        {{- include "preUpgrade.migrationLabels" . | nindent 8 }}
-        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.ingestionWorker.podLabels) }}
-        {{- . | nindent 8 }}
-        {{- end }}
-    spec:
-      restartPolicy: Never
-      serviceAccountName: {{ .Values.serviceAccount.name }}
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      securityContext:
-        {{- toYaml .Values.ingestionWorker.podSecurityContext | nindent 8 }}
-      containers:
-        - name: migrations
-          securityContext:
-            {{- toYaml .Values.ingestionWorker.securityContext | nindent 12 }}
-          image: {{ include "preUpgrade.workerImage" . | quote }}
-          imagePullPolicy: {{ .Values.ingestionWorker.image.pullPolicy }}
-          command:
-            - python
-            - entrypoints/entrypoint_pre_start.py
-          env:
-            {{- include "ingestionWorker.commonEnv" (merge (dict "otelServiceName" "nebuly-ingestion-worker") .) | nindent 12 }}
-            {{- include "ingestionWorker.modelProviderEnv" . | nindent 12 }}
-          resources:
-            {{- toYaml (.Values.preUpgrade.workerMigrations.resources | default .Values.ingestionWorker.resources) | nindent 12 }}
-          volumeMounts:
-            {{- include "ingestionWorker.volumeMounts" . | nindent 12 }}
-      volumes:
-        {{- include "ingestionWorker.volumes" . | nindent 8 }}
-      {{- with .Values.ingestionWorker.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.ingestionWorker.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.ingestionWorker.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+{{/*
+Image of the `migrations` init container of a Deployment returned by lookup.
+*/}}
+{{- define "preUpgrade.liveMigrationsImage" -}}
+{{- range (dig "spec" "template" "spec" "initContainers" list .) -}}
+{{- if eq .name "migrations" }}{{ .image }}{{ end -}}
+{{- end -}}
 {{- end }}
 
-{{- define "preUpgrade.backendMigrationsJob" -}}
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: {{ include "preUpgrade.backendMigrationsName" . }}
-  namespace: {{ include "nebuly-platform.namespace" . }}
-  labels:
-    {{- include "preUpgrade.migrationLabels" . | nindent 4 }}
-spec:
-  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
-  {{- . | nindent 2 }}
-  {{- end }}
-  backoffLimit: 0
-  activeDeadlineSeconds: {{ .Values.preUpgrade.activeDeadlineSeconds }}
-  template:
-    metadata:
-      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" .Values.backend.podAnnotations) }}
-      annotations:
-        {{- . | nindent 8 }}
-      {{- end }}
-      labels:
-        {{- include "preUpgrade.migrationLabels" . | nindent 8 }}
-        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.backend.podLabels) }}
-        {{- . | nindent 8 }}
-        {{- end }}
-    spec:
-      restartPolicy: Never
-      serviceAccountName: {{ .Values.serviceAccount.name }}
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      securityContext:
-        {{- toYaml .Values.backend.podSecurityContext | nindent 8 }}
-      containers:
-        - name: migrations
-          securityContext:
-            {{- toYaml .Values.backend.securityContext | nindent 12 }}
-          image: {{ include "preUpgrade.backendImage" . | quote }}
-          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-          command:
-            - python
-            - -m
-            - app.backend_pre_start
-          env:
-            {{- include "backend.commonEnv" . | nindent 12 }}
-          resources:
-            {{- toYaml (.Values.preUpgrade.backendMigrations.resources | default .Values.backend.resources) | nindent 12 }}
-          {{- with .Values.backend.volumeMounts }}
-          volumeMounts:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-      {{- with .Values.backend.volumes }}
-      volumes:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.backend.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.backend.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.backend.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+{{/*
+How the pre-upgrade hook runs, or empty when it does not run.
+- "migrate": an upgrade with Helm or Flux of an installed release whose ingestion worker or
+  backend image changes. The hook stops the workloads that use the databases, ingestion worker
+  included, then runs the migrations as hook Jobs, before the new version is applied.
+- "stop": no installed release found. This is the case with ArgoCD, which renders the chart with
+  `helm template`, where lookup finds nothing. The hook runs as a Sync hook in wave 0 and only
+  stops the scheduler and the processing: the migrations run in the init containers of the
+  ingestion worker (wave 1) and of the backend (wave 3), and the stopped workloads come back in
+  waves 2 and 4. On a first install with Helm or Flux, pre-upgrade hooks do not run.
+*/}}
+{{- define "preUpgrade.mode" -}}
+{{- if .Values.preUpgrade.enabled -}}
+{{- $namespace := include "nebuly-platform.namespace" . -}}
+{{- $backend := lookup "apps/v1" "Deployment" $namespace (include "backend.fullname" .) -}}
+{{- if not $backend -}}
+stop
+{{- else -}}
+{{- $worker := lookup "apps/v1" "Deployment" $namespace (include "ingestionWorker.fullname" .) -}}
+{{- $migrate := or (not .Values.preUpgrade.onlyWhenImagesChange) (not $worker) -}}
+{{- if not $migrate -}}
+{{- $migrate = or (ne (include "preUpgrade.liveMigrationsImage" $backend) (include "preUpgrade.backendImage" .)) (ne (include "preUpgrade.liveMigrationsImage" $worker) (include "preUpgrade.workerImage" .)) -}}
+{{- end -}}
+{{- if $migrate }}migrate{{ end -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+JSON list of the Deployments the hook deletes. Both processing workloads are listed whatever the
+mode, since an upgrade can switch from one to the other.
+Param: the mode.
+*/}}
+{{- define "preUpgrade.deployments" -}}
+{{- $root := .root -}}
+{{- $names := list (include "backendScheduler.fullname" $root) -}}
+{{- if eq .mode "migrate" -}}
+{{- $names = append $names (include "ingestionWorker.fullname" $root) -}}
+{{- end -}}
+{{- $names = append $names (include "fullProcessing.fullname" $root) -}}
+{{- without $names "" | toJson -}}
+{{- end }}
+
+{{/*
+JSON list of the CronJobs the hook deletes, with the Jobs they are running.
+*/}}
+{{- define "preUpgrade.cronJobs" -}}
+{{- list (include "jobProcessAll.fullname" .) | toJson -}}
+{{- end }}
+
+{{/*
+Label selector of the process-all Jobs of the release, the ones started by hand included.
+*/}}
+{{- define "preUpgrade.processingSelector" -}}
+{{- printf "app.kubernetes.io/instance=%s,platform.nebuly.com/processing-stage=primary" .Release.Name -}}
+{{- end }}
+
+{{/*
+Image, security context, resources and environment of the kubectl containers.
+*/}}
+{{- define "preUpgrade.kubectlContainer" -}}
+image: "{{ .Values.preUpgrade.image.repository }}:{{ .Values.preUpgrade.image.tag }}"
+imagePullPolicy: {{ .Values.preUpgrade.image.pullPolicy }}
+securityContext:
+  {{- toYaml .Values.preUpgrade.securityContext | nindent 2 }}
+env:
+  # kubectl writes its discovery cache under $HOME.
+  - name: HOME
+    value: /tmp
+resources:
+  {{- toYaml .Values.preUpgrade.resources | nindent 2 }}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+{{- end }}
+
+{{/*
+Hook annotations for Helm and Flux (pre-upgrade) and for ArgoCD (Sync hook in the given wave).
+ArgoCD ignores the Helm hook annotations when its own are set.
+Params: weight, wave, helmDeletePolicy, argoDeletePolicy.
+*/}}
+{{- define "preUpgrade.hookAnnotations" -}}
+helm.sh/hook: pre-upgrade
+helm.sh/hook-weight: {{ .weight | quote }}
+helm.sh/hook-delete-policy: {{ .helmDeletePolicy }}
+argocd.argoproj.io/hook: Sync
+argocd.argoproj.io/sync-wave: {{ .wave | quote }}
+argocd.argoproj.io/hook-delete-policy: {{ .argoDeletePolicy }}
 {{- end }}

@@ -1,4 +1,6 @@
-{{- if .Values.preUpgrade.enabled }}
+{{- $mode := include "preUpgrade.mode" . }}
+{{- if $mode }}
+{{- $annotations := include "preUpgrade.hookAnnotations" (dict "weight" -30 "wave" -1 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -7,10 +9,7 @@ metadata:
   labels:
     {{- include "preUpgrade.labels" . | nindent 4 }}
   annotations:
-    "helm.sh/hook": pre-upgrade
-    "helm.sh/hook-weight": "-30"
-    # Kept until the next upgrade: deleting it on success could remove it before the Job uses it.
-    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- $annotations | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -20,41 +19,21 @@ metadata:
   labels:
     {{- include "preUpgrade.labels" . | nindent 4 }}
   annotations:
-    "helm.sh/hook": pre-upgrade
-    "helm.sh/hook-weight": "-30"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- $annotations | nindent 4 }}
 rules:
-  # Compare the images of the running version with the new ones.
+  # kubectl delete --wait reads the objects and watches them until they are gone.
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    resourceNames: {{ prepend (include "preUpgrade.deployments" . | fromJsonArray) (include "backend.fullname" .) | toJson }}
-    verbs: ["get"]
-  - apiGroups: ["apps"]
-    resources: ["deployments"]
-    resourceNames: {{ include "preUpgrade.deployments" . }}
-    verbs: ["delete"]
+    resourceNames: {{ include "preUpgrade.deployments" (dict "root" . "mode" $mode) }}
+    verbs: ["get", "list", "watch", "delete"]
   - apiGroups: ["batch"]
     resources: ["cronjobs"]
     resourceNames: {{ include "preUpgrade.cronJobs" . }}
-    verbs: ["get", "delete"]
-  # Run the migration Jobs. Kubernetes cannot restrict create to resource names.
+    verbs: ["get", "list", "watch", "delete"]
+  # Processing runs are selected by label: their names are not known in advance.
   - apiGroups: ["batch"]
     resources: ["jobs"]
-    verbs: ["list", "create"]
-  - apiGroups: ["batch"]
-    resources: ["jobs"]
-    resourceNames: [{{ include "preUpgrade.workerMigrationsName" . | quote }}, {{ include "preUpgrade.backendMigrationsName" . | quote }}]
-    verbs: ["get", "delete"]
-  # Follow the owner references down to the pods, and print the logs of the migrations.
-  - apiGroups: ["apps"]
-    resources: ["replicasets"]
-    verbs: ["list"]
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["list"]
-  - apiGroups: [""]
-    resources: ["pods/log"]
-    verbs: ["get"]
+    verbs: ["get", "list", "watch", "delete"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -64,9 +43,7 @@ metadata:
   labels:
     {{- include "preUpgrade.labels" . | nindent 4 }}
   annotations:
-    "helm.sh/hook": pre-upgrade
-    "helm.sh/hook-weight": "-30"
-    "helm.sh/hook-delete-policy": before-hook-creation
+    {{- $annotations | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -75,21 +52,4 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "preUpgrade.fullname" . }}
     namespace: {{ include "nebuly-platform.namespace" . }}
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: {{ include "preUpgrade.fullname" . }}
-  namespace: {{ include "nebuly-platform.namespace" . }}
-  labels:
-    {{- include "preUpgrade.labels" . | nindent 4 }}
-  annotations:
-    "helm.sh/hook": pre-upgrade
-    "helm.sh/hook-weight": "-30"
-    "helm.sh/hook-delete-policy": before-hook-creation
-data:
-  pre_upgrade.py: |
-    {{- .Files.Get "files/pre-upgrade/pre_upgrade.py" | nindent 4 }}
-  worker-migrations.json: {{ include "preUpgrade.workerMigrationsJob" . | fromYaml | toJson | quote }}
-  backend-migrations.json: {{ include "preUpgrade.backendMigrationsJob" . | fromYaml | toJson | quote }}
 {{- end }}
