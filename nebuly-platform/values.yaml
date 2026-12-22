@@ -1670,6 +1670,33 @@ ingestion:
       limits:
         memory: 512Mi
 
+# -- Pre-upgrade hooks settings. See the Upgrades section of the README.
+preUpgrade:
+  # -- If true, an upgrade that changes the ingestion worker or backend image first stops the
+  # backend scheduler, the ingestion worker and the processing (the full-processing Deployment, or
+  # the process-all CronJob and any run in progress), then runs the ingestion worker and backend
+  # database migrations as Jobs. The new version of the workloads starts only once the migrations
+  # succeeded. The upgrade waits for the migrations: give it a timeout long enough for them.
+  enabled: false
+  # -- If true, the hook does nothing when the ingestion worker and backend images do not change,
+  # so upgrades and ArgoCD syncs that only change other values do not stop the platform.
+  onlyWhenImagesChange: true
+  # -- Seconds the pre-upgrade hook can run, migrations included, before it fails, which fails the upgrade.
+  activeDeadlineSeconds: 3600
+  # -- Resources of the pre-upgrade hook Job.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  workerMigrations:
+    # -- Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`.
+    resources: { }
+  backendMigrations:
+    # -- Resources of the backend migrations Job. When empty, `backend.resources`.
+    resources: { }
+
 # -- Post-upgrade hooks settings.
 postUpgrade:
   # -- If True, run a post-install job that runs a full refresh of the backend RO tables.

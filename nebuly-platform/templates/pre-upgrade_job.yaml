@@ -1,0 +1,92 @@
+{{- if .Values.preUpgrade.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "preUpgrade.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preUpgrade.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-20"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+  backoffLimit: 0
+  # Past the time budget of the script, so that it fails first and its pod and logs are kept.
+  activeDeadlineSeconds: {{ add .Values.preUpgrade.activeDeadlineSeconds 120 }}
+  template:
+    metadata:
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" nil) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "preUpgrade.labels" . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" nil) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "preUpgrade.fullname" . }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.backend.podSecurityContext | nindent 8 }}
+      containers:
+        - name: pre-upgrade
+          securityContext:
+            {{- toYaml .Values.backend.securityContext | nindent 12 }}
+          # The backend image ships the Kubernetes Python client.
+          image: {{ include "preUpgrade.backendImage" . | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          command:
+            - python
+            - /pre-upgrade/pre_upgrade.py
+          env:
+            - name: NAMESPACE
+              value: {{ include "nebuly-platform.namespace" . | quote }}
+            - name: BACKEND_DEPLOYMENT
+              value: {{ include "backend.fullname" . | quote }}
+            - name: WORKER_DEPLOYMENT
+              value: {{ include "ingestionWorker.fullname" . | quote }}
+            - name: TARGET_IMAGES
+              value: {{ dict "backend" (include "preUpgrade.backendImage" .) "worker" (include "preUpgrade.workerImage" .) | toJson | quote }}
+            - name: ONLY_WHEN_IMAGES_CHANGE
+              value: {{ .Values.preUpgrade.onlyWhenImagesChange | quote }}
+            - name: STOP_DEPLOYMENTS
+              value: {{ include "preUpgrade.deployments" . | quote }}
+            - name: STOP_CRONJOBS
+              value: {{ include "preUpgrade.cronJobs" . | quote }}
+            - name: MIGRATION_JOBS
+              value: {{ list "/pre-upgrade/worker-migrations.json" "/pre-upgrade/backend-migrations.json" | toJson | quote }}
+            - name: TIMEOUT_SECONDS
+              value: {{ .Values.preUpgrade.activeDeadlineSeconds | quote }}
+          resources:
+            {{- toYaml .Values.preUpgrade.resources | nindent 12 }}
+          volumeMounts:
+            - name: files
+              mountPath: /pre-upgrade
+              readOnly: true
+      volumes:
+        - name: files
+          configMap:
+            name: {{ include "preUpgrade.fullname" . }}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

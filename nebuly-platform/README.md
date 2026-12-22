@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.3](https://img.shields.io/badge/Version-1.114.3-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.114.4](https://img.shields.io/badge/Version-1.114.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -195,6 +195,75 @@ authService:
 ```
 </details>
 
+## Upgrades
+
+Each new version can migrate the databases. By default, the migrations run in the `migrations`
+init containers of the ingestion worker and backend pods, while the rest of the platform keeps
+running, including the backend scheduler and the processing jobs that read the tables being
+migrated.
+
+To run the migrations with nothing else using the databases, set `preUpgrade.enabled: true`.
+The chart then has a `pre-upgrade` hook that runs before the new version is applied:
+
+1. If the ingestion worker and backend images do not change, it does nothing, so upgrades that
+   only change other values do not stop the platform. To run it on every upgrade, set
+   `preUpgrade.onlyWhenImagesChange: false`.
+2. It stops the backend scheduler, the ingestion worker and the processing: the full-processing
+   Deployment, or the process-all CronJob together with any run in progress, which is killed.
+   They are deleted, and the upgrade creates them again.
+3. It runs the ingestion worker migrations, then the backend migrations, as the Jobs
+   `<release-name>-worker-migrations` and `<release-name>-backend-migrations`. Their logs are
+   also printed in the logs of the hook Job, `<release-name>-pre-upgrade`.
+
+The workloads start again with the new version once the migrations succeeded. Events keep
+being collected while the ingestion worker is stopped, and are processed once it is back.
+
+The upgrade waits for the migrations, which can take several minutes on large databases. Give it
+a timeout long enough for them, at most `preUpgrade.activeDeadlineSeconds`:
+
+```bash
+helm upgrade <release-name> oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+  -n <namespace> -f values.yaml --timeout 60m
+```
+
+If a migration fails, the upgrade fails and the stopped workloads stay stopped, so that nothing
+runs on a partly migrated database. Check the logs of the failed Job, fix the cause and run the
+upgrade again: the migrations continue from where they stopped. If the hook ran out of time while
+a migration was running, the migration Job keeps running, and the next upgrade waits for it. Do not roll back, and do not
+pass `--atomic` (`--rollback-on-failure` in Helm 4): the previous version may not work with the
+migrated databases.
+
+### Flux
+
+Flux runs the hook like `helm upgrade`. In the `HelmRelease`:
+
+* Set `spec.timeout` (or `spec.upgrade.timeout`) long enough for the migrations. The Flux default
+  is 5 minutes.
+* Do not let Flux remediate a failed upgrade: keep `spec.upgrade.remediation.retries` at `0`,
+  the default. A rollback would start the previous version on the migrated databases. Fix the
+  cause and let Flux upgrade again, for example with `flux reconcile helmrelease <name> --force`.
+* Keep `spec.upgrade.disableHooks` unset or `false`.
+
+```yaml
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+spec:
+  timeout: 60m
+  values:
+    preUpgrade:
+      enabled: true
+```
+
+### ArgoCD
+
+ArgoCD runs the hook as a `PreSync` hook, on every sync, the first one included. On the first
+sync, before the platform is installed, the hook does nothing and the init containers run the
+migrations. On later syncs, the hook only stops the platform when the ingestion worker or
+backend image changes. Keep `preUpgrade.onlyWhenImagesChange: true` with ArgoCD.
+
+ArgoCD waits for the hook without a timeout: `preUpgrade.activeDeadlineSeconds` bounds it. Do not
+use the ArgoCD rollback to go back to a version older than the migrated databases.
+
 ## Uninstalling the Chart
 
 To uninstall/delete the `my-release` deployment:
@@ -204,6 +273,14 @@ helm uninstall my-release
 ```
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
+
+With `preUpgrade.enabled`, the resources of the pre-upgrade hook are not part of the release and
+stay. Remove them with:
+
+```bash
+kubectl -n <namespace> delete serviceaccount,role,rolebinding,configmap,job \
+  -l app.kubernetes.io/component=nebuly-pre-upgrade
+```
 
 ## Values
 
@@ -751,6 +828,13 @@ The command removes all the Kubernetes components associated with the chart and 
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
+| preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":false,"onlyWhenImagesChange":true,"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"128Mi"}},"workerMigrations":{"resources":{}}}` | Pre-upgrade hooks settings. See the Upgrades section of the README. |
+| preUpgrade.activeDeadlineSeconds | int | `3600` | Seconds the pre-upgrade hook can run, migrations included, before it fails, which fails the upgrade. |
+| preUpgrade.backendMigrations.resources | object | `{}` | Resources of the backend migrations Job. When empty, `backend.resources`. |
+| preUpgrade.enabled | bool | `false` | If true, an upgrade that changes the ingestion worker or backend image first stops the backend scheduler, the ingestion worker and the processing (the full-processing Deployment, or the process-all CronJob and any run in progress), then runs the ingestion worker and backend database migrations as Jobs. The new version of the workloads starts only once the migrations succeeded. The upgrade waits for the migrations: give it a timeout long enough for them. |
+| preUpgrade.onlyWhenImagesChange | bool | `true` | If true, the hook does nothing when the ingestion worker and backend images do not change, so upgrades and ArgoCD syncs that only change other values do not stop the platform. |
+| preUpgrade.resources | object | `{"limits":{"memory":"256Mi"},"requests":{"cpu":"10m","memory":"128Mi"}}` | Resources of the pre-upgrade hook Job. |
+| preUpgrade.workerMigrations.resources | object | `{}` | Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
 | primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
 | primaryProcessing.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |

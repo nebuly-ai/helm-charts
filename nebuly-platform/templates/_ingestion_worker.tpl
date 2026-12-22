@@ -140,3 +140,70 @@ The jobs report as "nebuly-ingestion-worker-jobs". The Deployment passes
 - name: GOOGLE_GENAI_USE_ENTERPRISE
   value: {{ .Values.google.useEnterprise | quote }}
 {{- end -}}
+
+{{/*
+Volume mounts of the ingestion worker containers and of its pre-upgrade migrations Job.
+*/}}
+{{- define "ingestionWorker.volumeMounts" -}}
+- name: vllm-report-usage
+  mountPath: /nonexistent
+- name: models-cache
+  mountPath: /var/cache/nebuly
+  readOnly: false
+{{- if eq .Values.kafka.saslMechanism "GSSAPI" }}
+- name: krb5-config
+  mountPath: /etc/krb5.conf
+  subPath: krb5.conf
+- name: krb5-keytab
+  mountPath: /etc/krb5.keytab
+  subPath: krb5.keytab
+{{- end }}
+{{- if or (not .Values.kafka.external) (.Values.kafka.existingSecret.sslCaCertKey) }}
+- name: kafka-cluster-ca-cert
+  mountPath: "/etc/kafka"
+  readOnly: true
+{{- end }}
+{{- with .Values.ingestionWorker.volumeMounts }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Volumes of the ingestion worker pods and of its pre-upgrade migrations Job.
+*/}}
+{{- define "ingestionWorker.volumes" -}}
+- name: vllm-report-usage
+  emptyDir: {}
+- name: models-cache
+  emptyDir: { }
+{{- if eq .Values.kafka.saslMechanism "GSSAPI" }}
+- name: krb5-config
+  configMap:
+    name: {{ include "externalKakfaConfigMapName" . }}
+    items:
+      - key: krb5.conf
+        path: krb5.conf
+- name: krb5-keytab
+  secret:
+    secretName: {{ (tpl .Values.kafka.existingSecret.name . ) }}
+    items:
+      - key: {{ .Values.kafka.existingSecret.saslGssapiKerberosKeytabKey }}
+        path: krb5.keytab
+{{- end }}
+{{- if and (not .Values.kafka.external) (not .Values.kafka.existingSecret.sslCaCertKey) }}
+- name: kafka-cluster-ca-cert
+  secret:
+    secretName: {{ include "kafka.fullname" . }}-cluster-ca-cert
+{{- end }}
+{{- if .Values.kafka.existingSecret.sslCaCertKey }}
+- name: kafka-cluster-ca-cert
+  secret:
+    secretName: {{ (tpl .Values.kafka.existingSecret.name . ) }}
+    items:
+      - key: {{ .Values.kafka.existingSecret.sslCaCertKey }}
+        path: ca.crt
+{{- end }}
+{{- with .Values.ingestionWorker.volumes }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}

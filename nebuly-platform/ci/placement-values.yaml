@@ -1,5 +1,6 @@
 # In-cluster ClickHouse with Keeper and custom placement (affinity, tolerations and
-# topology spread constraints), and Alloy with its own tolerations and namespaced RBAC.
+# topology spread constraints), Alloy with its own tolerations and namespaced RBAC, and the
+# pre-upgrade migration hook.
 
 frontend:
   backendApiUrl: https://api.example.com
@@ -74,3 +75,6 @@ telemetry:
         effect: NoSchedule
     rbac:
       namespaced: true
+
+preUpgrade:
+  enabled: true

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.114.4
+
+### Features
+* New `preUpgrade` values for a `pre-upgrade` hook that runs the database migrations with nothing else using the databases (disabled by default, `preUpgrade.enabled`). When an upgrade changes the ingestion worker or backend image, the hook stops the backend scheduler, the ingestion worker and the processing (the full-processing Deployment, or the process-all CronJob together with any run in progress), runs the ingestion worker migrations and then the backend migrations as Jobs, and lets the upgrade start the new version once they succeeded. Upgrades and ArgoCD syncs that do not change these images do nothing (`preUpgrade.onlyWhenImagesChange`), and the first ArgoCD sync, before the platform is installed, does nothing either. The upgrade waits for the migrations: raise the `helm upgrade --timeout`, or `spec.timeout` of a Flux `HelmRelease`. See the Upgrades section of the README, with the Flux and ArgoCD notes. New values: `preUpgrade.enabled`, `preUpgrade.onlyWhenImagesChange`, `preUpgrade.activeDeadlineSeconds`, `preUpgrade.resources`, `preUpgrade.workerMigrations.resources` and `preUpgrade.backendMigrations.resources`.
+
 ## v1.114.3
 
 ### Features

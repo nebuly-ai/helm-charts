@@ -114,6 +114,42 @@ helm.sh/chart: {{ include "nebuly-platform.chart" . }}
 app.kubernetes.io/component: nebuly-backend
 {{- end }}
 
+{{- define "preUpgrade.labels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+helm.sh/chart: {{ include "nebuly-platform.chart" . }}
+app.kubernetes.io/component: nebuly-pre-upgrade
+{{- end }}
+
+{{- define "preUpgrade.fullname" -}}
+{{- printf "%s-%s" .Release.Name "pre-upgrade" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
+JSON list of the Deployments the pre-upgrade hook stops before the migrations. Both processing
+workloads are listed whatever the mode, since an upgrade can switch from one to the other.
+*/}}
+{{- define "preUpgrade.deployments" -}}
+{{- without (list (include "backendScheduler.fullname" .) (include "ingestionWorker.fullname" .) (include "fullProcessing.fullname" .)) "" | toJson -}}
+{{- end }}
+
+{{/*
+JSON list of the CronJobs the pre-upgrade hook stops, with the Jobs they are running.
+*/}}
+{{- define "preUpgrade.cronJobs" -}}
+{{- list (include "jobProcessAll.fullname" .) | toJson -}}
+{{- end }}
+
+{{/*
+Labels of the migration Jobs. No app.kubernetes.io/instance: ArgoCD tracks resources by that
+label and would prune these Jobs, which the hook creates and are not in the chart.
+*/}}
+{{- define "preUpgrade.migrationLabels" -}}
+app.kubernetes.io/name: {{ include "nebuly-platform.name" . }}
+app.kubernetes.io/part-of: {{ .Chart.Name }}
+helm.sh/chart: {{ include "nebuly-platform.chart" . }}
+app.kubernetes.io/component: nebuly-pre-upgrade
+{{- end }}
+
 {{- define "ingestion.generateDbEventsLabels" -}}
 {{- include "nebuly-platform.selectorLabels" . }}
 helm.sh/chart: {{ include "nebuly-platform.chart" . }}
