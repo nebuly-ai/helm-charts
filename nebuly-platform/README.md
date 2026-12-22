@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.114.4](https://img.shields.io/badge/Version-1.114.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.115.0](https://img.shields.io/badge/Version-1.115.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -197,13 +197,15 @@ authService:
 
 ## Upgrades
 
-Each new version can migrate the databases. By default, the migrations run in the `migrations`
-init containers of the ingestion worker and backend pods, while the rest of the platform keeps
-running, including the backend scheduler and the processing jobs that read the tables being
-migrated.
+Each new version can migrate the databases. The workloads that use them, the backend scheduler
+and the processing, must not run while the migrations run. With `preUpgrade.enabled` (the
+default), the chart stops them for the migrations and starts them again afterwards. How it works
+depends on the tool that applies the chart.
 
-To stop the workloads that use the databases while the migrations run, set
-`preUpgrade.enabled: true`. How it works depends on the tool that applies the chart.
+With `preUpgrade.enabled: false`, the migrations run in the `migrations` init containers of the
+ingestion worker and backend pods while the rest of the platform keeps running. Use it only if
+you stop the backend scheduler and the processing yourself, or if you apply the chart with
+`helm template` and `kubectl apply`, which would run the hook Job as a plain Job.
 
 ### Helm and Flux
 
@@ -212,18 +214,22 @@ hooks that run before the new version is applied:
 
 1. `<release-name>-stop-workloads` deletes the backend scheduler, the ingestion worker and the
    processing: the full-processing Deployment, or the process-all CronJob. It then kills every
-   process-all run in progress, including those started by hand with
-   `kubectl create job --from=cronjob/...`. It waits until their pods are gone.
+   processing run in progress: process-all, reprocess and reset Jobs, including those started by
+   hand with `kubectl create job --from=cronjob/...` or from the platform. It waits until their
+   pods are gone. Finished runs are kept.
 2. `<release-name>-worker-migrations` runs the ingestion worker migrations.
 3. `<release-name>-backend-migrations` runs the backend migrations, some of which read the
    ingestion worker tables.
 
-The upgrade then creates the stopped workloads again, with the new version. Reprocess and reset
-runs are not stopped: do not run them during an upgrade. Events keep being
+The upgrade then creates the stopped workloads again, with the new version. Killed reprocess and
+reset runs are not started again: start them again after the upgrade. Events keep being
 collected while the ingestion worker is stopped, and are processed once it is back.
 
 The chart compares the images with the running ones, so upgrades that do not change them do not
 stop anything. To run the hooks on every upgrade, set `preUpgrade.onlyWhenImagesChange: false`.
+
+The models sync (`aiModels.sync`) does not delay the upgrade: a `post-upgrade` hook starts it
+without waiting for it.
 
 Helm waits for each hook up to the upgrade timeout, and the migrations can take several minutes
 on large databases. Pass a `--timeout` long enough for them:
@@ -260,8 +266,9 @@ running ones. Instead, every sync:
 
 1. Runs `<release-name>-stop-workloads` as a `Sync` hook in wave 0. It deletes the backend
    scheduler and the processing (the full-processing Deployment, or the process-all CronJob),
-   kills every process-all run in progress, and waits until their pods are gone. Reprocess and
-   reset runs are not stopped: do not run them during a sync that migrates.
+   kills every processing run in progress (process-all, reprocess and reset Jobs), and waits
+   until their pods are gone. Killed reprocess and reset runs are not started again: start them
+   again after the sync.
 2. Applies the ingestion worker in wave 1. When its image changes, its old pods stop first and
    the `migrations` init container of the new pod runs the migrations.
 3. Applies the full-processing Deployment in wave 2 and the backend in wave 3, whose `migrations`
@@ -282,12 +289,12 @@ helm uninstall my-release
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
-With `preUpgrade.enabled`, the resources of the pre-upgrade hook are not part of the release and
+The resources of the pre-upgrade hook and of the models sync hook are not part of the release and
 can stay. Remove them with:
 
 ```bash
 kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
-  -l app.kubernetes.io/component=nebuly-pre-upgrade
+  -l 'app.kubernetes.io/instance=my-release,app.kubernetes.io/component in (nebuly-pre-upgrade,models-sync)'
 ```
 
 ## Values
@@ -320,7 +327,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
 | aiModels.gcp.bucketName | string | `""` | The name of the GCP bucket. |
 | aiModels.gcp.projectName | string | `""` | The name of the GCP project containing the bucket. |
 | aiModels.registry | string | `""` | The kind of registry used to store the AI models. Available values are: "azure_ml", "aws_s3", "azure_storage", "gcp_bucket" |
-| aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. |
+| aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. After each install and upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (suspended, never scheduled) without waiting for it, so its time does not add to the upgrade. Check it with `kubectl get job <release>-models-sync`. |
 | aiModels.sync.enabled | bool | `false` | Enable or disable the Sync Job. Default is false for compatibility reasons. |
 | aiModels.sync.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | aiModels.sync.ephemeralVolume | object | - | Store the downloaded models on a generic ephemeral volume mounted on `/tmp`, instead of the node disk. Use it where the node ephemeral storage of a pod is limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod. |
@@ -775,6 +782,11 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
 | kafka.topicEventsRetry3.partitions | int | `1` | The number of partitions of the Kafka topic. Used only for self-hosted Kafka clusters. |
 | kafka.topicEventsRetry3.replicas | string | `nil` | The number of replicas of the Kafka topic. Used only for self-hosted Kafka clusters. |
 | kafka.user | string | `"nebuly-platform"` | The name of the user used by the services for connecting to the created kafka cluster. |
+| kubectl | object | `{"image":{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.36.8"},"podSecurityContext":{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532},"resources":{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}}` | Settings of the hook Jobs that run kubectl: the pre-upgrade hook that stops the workloads, and the hook that starts the models sync. |
+| kubectl.image | object | `{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.36.8"}` | Image with kubectl. |
+| kubectl.podSecurityContext | object | `{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532}` | Pod security context. The kubectl image runs as root unless a user is set. |
+| kubectl.resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}}` | Container resources. |
+| kubectl.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}` | Container security context. |
 | loki | object | `{"backend":{"replicas":0},"bloomGateway":{"replicas":0},"chunksCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"compactor":{"replicas":0},"deploymentMode":"Monolithic","distributor":{"replicas":0},"enabled":true,"gateway":{"deploymentStrategy":{"rollingUpdate":{"maxSurge":0,"maxUnavailable":1},"type":"RollingUpdate"},"metrics":{"resources":{"requests":{"cpu":"5m","memory":"16Mi"}}},"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"indexGateway":{"replicas":0},"ingester":{"replicas":0},"loki":{"auth_enabled":false,"commonConfig":{"replication_factor":1},"compactor":{"compaction_interval":"10m","delete_request_store":"filesystem","retention_delete_delay":"2h","retention_delete_worker_count":150,"retention_enabled":true,"working_directory":"/var/loki/compactor"},"image":{"pullPolicy":"IfNotPresent","registry":"docker.io","repository":"grafana/loki","tag":"3.7.11"},"limits_config":{"allow_structured_metadata":true,"retention_period":"360h","volume_enabled":true},"pattern_ingester":{"enabled":true},"ruler":{"enable_api":true},"schemaConfig":{"configs":[{"from":"2024-04-01","index":{"period":"24h","prefix":"loki_index_"},"object_store":"filesystem","schema":"v13","store":"tsdb"}]},"storage":{"filesystem":{"chunks_directory":"/var/loki/chunks","rules_directory":"/var/loki/rules"},"type":"filesystem"}},"lokiCanary":{"enabled":false},"memcachedExporter":{"resources":{"requests":{"cpu":"5m","memory":"16Mi"}}},"nameOverride":"loki","querier":{"replicas":0},"queryFrontend":{"replicas":0},"queryScheduler":{"replicas":0},"read":{"replicas":0},"resultsCache":{"resources":{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"sidecar":{"resources":{"requests":{"cpu":"5m","memory":"128Mi"}}},"singleBinary":{"persistence":{"size":"10Gi","storageClass":null},"replicas":1,"resources":{"limits":{"cpu":"500m","memory":"2048Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}},"test":{"enabled":false},"write":{"replicas":0}}` | Settings for Loki, the optional log aggregation system used by the platform. |
 | loki.gateway.deploymentStrategy | object | `{"rollingUpdate":{"maxSurge":0,"maxUnavailable":1},"type":"RollingUpdate"}` | The gateway pods have a required anti-affinity on the node hostname, so a new pod cannot start on the node of the old one. Remove the old pod first, so that upgrades do not hang on single-node clusters. |
 | loki.loki.image.pullPolicy | string | `"IfNotPresent"` | Docker image pull policy |
@@ -836,15 +848,11 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
-| preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":false,"image":{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.35.1"},"onlyWhenImagesChange":true,"podSecurityContext":{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532},"resources":{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true},"workerMigrations":{"resources":{}}}` | Pre-upgrade hook settings. See the Upgrades section of the README. |
+| preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":true,"onlyWhenImagesChange":true,"workerMigrations":{"resources":{}}}` | Pre-upgrade hook settings. See the Upgrades section of the README. |
 | preUpgrade.activeDeadlineSeconds | int | `3600` | Seconds each migration Job, and each of the two steps of the Job that stops the workloads, can run before it fails, which fails the upgrade. |
 | preUpgrade.backendMigrations.resources | object | `{}` | Resources of the backend migrations Job. When empty, `backend.resources`. |
-| preUpgrade.enabled | bool | `false` | If true, stop the workloads that use the databases while the migrations of an upgrade run. With Helm and Flux, an upgrade that changes the ingestion worker or backend image first deletes the backend scheduler, the ingestion worker, the processing (the full-processing Deployment or the process-all CronJob) and every process-all run in progress. It then runs the ingestion worker and backend migrations as Jobs, and the upgrade creates the workloads again. The upgrade waits for the migrations: give it a timeout long enough for them. With ArgoCD, every sync deletes the backend scheduler, the processing and the process-all runs first, and creates them again once the ingestion worker and the backend, which run the migrations, are ready. |
-| preUpgrade.image | object | `{"pullPolicy":"IfNotPresent","repository":"registry.k8s.io/kubectl","tag":"v1.35.1"}` | Image with kubectl, used to stop the workloads. |
+| preUpgrade.enabled | bool | `true` | If true, stop the workloads that use the databases while the migrations of an upgrade run. With Helm and Flux, an upgrade that changes the ingestion worker or backend image first deletes the backend scheduler, the ingestion worker, the processing (the full-processing Deployment or the process-all CronJob) and every processing run in progress (process-all, reprocess and reset Jobs). It then runs the ingestion worker and backend migrations as Jobs, and the upgrade creates the workloads again. The upgrade waits for the migrations: give it a timeout long enough for them. With ArgoCD, every sync deletes the backend scheduler, the processing and the processing runs first, and creates them again once the ingestion worker and the backend, which run the migrations, are ready. If false, the migrations run in the init containers while the rest of the platform keeps running. |
 | preUpgrade.onlyWhenImagesChange | bool | `true` | If true, upgrades with Helm and Flux that do not change the ingestion worker and backend images do not stop anything. Not used by ArgoCD. |
-| preUpgrade.podSecurityContext | object | `{"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532}` | Pod security context of the Job that stops the workloads. The kubectl image runs as root unless a user is set. |
-| preUpgrade.resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}}` | Resources of the Job that stops the workloads. |
-| preUpgrade.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true}` | Security context of the container that stops the workloads. |
 | preUpgrade.workerMigrations.resources | object | `{}` | Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`. |
 | primaryProcessing | object | - | Settings related to the Primary processing CronJobs. |
 | primaryProcessing.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |

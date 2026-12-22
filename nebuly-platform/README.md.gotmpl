@@ -202,13 +202,15 @@ authService:
 
 ## Upgrades
 
-Each new version can migrate the databases. By default, the migrations run in the `migrations`
-init containers of the ingestion worker and backend pods, while the rest of the platform keeps
-running, including the backend scheduler and the processing jobs that read the tables being
-migrated.
+Each new version can migrate the databases. The workloads that use them, the backend scheduler
+and the processing, must not run while the migrations run. With `preUpgrade.enabled` (the
+default), the chart stops them for the migrations and starts them again afterwards. How it works
+depends on the tool that applies the chart.
 
-To stop the workloads that use the databases while the migrations run, set
-`preUpgrade.enabled: true`. How it works depends on the tool that applies the chart.
+With `preUpgrade.enabled: false`, the migrations run in the `migrations` init containers of the
+ingestion worker and backend pods while the rest of the platform keeps running. Use it only if
+you stop the backend scheduler and the processing yourself, or if you apply the chart with
+`helm template` and `kubectl apply`, which would run the hook Job as a plain Job.
 
 ### Helm and Flux
 
@@ -217,18 +219,22 @@ hooks that run before the new version is applied:
 
 1. `<release-name>-stop-workloads` deletes the backend scheduler, the ingestion worker and the
    processing: the full-processing Deployment, or the process-all CronJob. It then kills every
-   process-all run in progress, including those started by hand with
-   `kubectl create job --from=cronjob/...`. It waits until their pods are gone.
+   processing run in progress: process-all, reprocess and reset Jobs, including those started by
+   hand with `kubectl create job --from=cronjob/...` or from the platform. It waits until their
+   pods are gone. Finished runs are kept.
 2. `<release-name>-worker-migrations` runs the ingestion worker migrations.
 3. `<release-name>-backend-migrations` runs the backend migrations, some of which read the
    ingestion worker tables.
 
-The upgrade then creates the stopped workloads again, with the new version. Reprocess and reset
-runs are not stopped: do not run them during an upgrade. Events keep being
+The upgrade then creates the stopped workloads again, with the new version. Killed reprocess and
+reset runs are not started again: start them again after the upgrade. Events keep being
 collected while the ingestion worker is stopped, and are processed once it is back.
 
 The chart compares the images with the running ones, so upgrades that do not change them do not
 stop anything. To run the hooks on every upgrade, set `preUpgrade.onlyWhenImagesChange: false`.
+
+The models sync (`aiModels.sync`) does not delay the upgrade: a `post-upgrade` hook starts it
+without waiting for it.
 
 Helm waits for each hook up to the upgrade timeout, and the migrations can take several minutes
 on large databases. Pass a `--timeout` long enough for them:
@@ -265,8 +271,9 @@ running ones. Instead, every sync:
 
 1. Runs `<release-name>-stop-workloads` as a `Sync` hook in wave 0. It deletes the backend
    scheduler and the processing (the full-processing Deployment, or the process-all CronJob),
-   kills every process-all run in progress, and waits until their pods are gone. Reprocess and
-   reset runs are not stopped: do not run them during a sync that migrates.
+   kills every processing run in progress (process-all, reprocess and reset Jobs), and waits
+   until their pods are gone. Killed reprocess and reset runs are not started again: start them
+   again after the sync.
 2. Applies the ingestion worker in wave 1. When its image changes, its old pods stop first and
    the `migrations` init container of the new pod runs the migrations.
 3. Applies the full-processing Deployment in wave 2 and the backend in wave 3, whose `migrations`
@@ -287,12 +294,12 @@ helm uninstall my-release
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
-With `preUpgrade.enabled`, the resources of the pre-upgrade hook are not part of the release and
+The resources of the pre-upgrade hook and of the models sync hook are not part of the release and
 can stay. Remove them with:
 
 ```bash
 kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
-  -l app.kubernetes.io/component=nebuly-pre-upgrade
+  -l 'app.kubernetes.io/instance=my-release,app.kubernetes.io/component in (nebuly-pre-upgrade,models-sync)'
 ```
 
 

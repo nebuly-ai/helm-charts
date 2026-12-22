@@ -15,30 +15,44 @@ templates:
   - backend_scheduler_deployment.yaml
   - full-processing_deployment.yaml
   - primary-process-all_cronjob.yaml
+  - reprocess-all_cronjob.yaml
+  - reprocess-interactions_cronjob.yaml
+  - reprocess-model-issues_cronjob.yaml
+  - reprocess-model-suggestions_cronjob.yaml
+  - reprocess-user-intelligence_cronjob.yaml
+  - reset-interactions_cronjob.yaml
+  - reset-model-suggestion_cronjob.yaml
+  - reset-user-intelligence_cronjob.yaml
+  - spawn-enrich-interaction-null-full-action_cronjob.yaml
 tests:
   # ---------------------------------------------------------------- disabled
-  - it: renders no hook by default
+  - it: renders no hook when disabled
     templates:
       - pre-upgrade_rbac.yaml
       - pre-upgrade_stop-workloads.yaml
       - pre-upgrade_worker-migrations.yaml
       - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: false
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: keeps the ArgoCD waves of the workloads by default
+  - it: keeps the ArgoCD waves of the workloads when disabled
     templates:
       - backend_scheduler_deployment.yaml
       - primary-process-all_cronjob.yaml
+    set:
+      preUpgrade.enabled: false
     asserts:
       - notEqual:
           path: metadata.annotations["argocd.argoproj.io/sync-wave"]
           value: "4"
 
-  - it: keeps the full-processing ArgoCD wave by default
+  - it: keeps the full-processing ArgoCD wave when disabled
     template: full-processing_deployment.yaml
     set:
+      preUpgrade.enabled: false
       fullProcessing.enabled: true
     asserts:
       - equal:
@@ -132,7 +146,16 @@ tests:
             - --wait=true
             - --timeout=3600s
 
-  - it: then kills the remaining processing runs of the release
+  - it: renders the stop hook by default
+    template: pre-upgrade_stop-workloads.yaml
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+
+  - it: then kills the remaining processing runs of the release, keeping the finished ones
     template: pre-upgrade_stop-workloads.yaml
     set:
       preUpgrade.enabled: true
@@ -144,6 +167,7 @@ tests:
             - delete
             - jobs
             - --selector=app.kubernetes.io/instance=nebuly,platform.nebuly.com/processing-stage=primary
+            - --field-selector=status.successful=0
             - --namespace=nebuly
             - --cascade=foreground
             - --ignore-not-found=true
@@ -231,14 +255,14 @@ tests:
             name: HOME
             value: /tmp
 
-  - it: overrides the stop Job image, deadline, resources, pull secrets and TTL
+  - it: uses the shared kubectl settings, and overrides the deadline, pull secrets and TTL
     template: pre-upgrade_stop-workloads.yaml
     set:
       preUpgrade.enabled: true
-      preUpgrade.image.repository: registry.example.com/kubectl
-      preUpgrade.image.tag: v1.0.0
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
       preUpgrade.activeDeadlineSeconds: 600
-      preUpgrade.resources:
+      kubectl.resources:
         requests:
           cpu: 1
       imagePullSecrets:
@@ -306,7 +330,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -370,7 +406,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -424,7 +472,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -505,7 +565,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -573,7 +645,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -612,7 +696,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -664,7 +760,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -721,7 +829,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -779,7 +899,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -840,7 +972,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -910,7 +1054,19 @@ tests:
             version: v1
             resource: deployments
           namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
       objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
         - apiVersion: apps/v1
           kind: Deployment
           metadata:
@@ -950,3 +1106,121 @@ tests:
           value:
             - name: extra
               mountPath: /extra
+
+  # ---------------------------------------------------------------- processing runs
+  - it: deletes by name the running Jobs of the processing CronJobs that lookup finds
+    template: pre-upgrade_stop-workloads.yaml
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: reprocess-all-manual
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: reprocess-all
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: reset-interactions-done
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: reset-interactions
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 0
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: other-run
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: not-ours
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: process-all-manual
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: nebuly-process-all
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/reprocess-all-manual
+      - contains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/process-all-manual
+      - notContains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/reset-interactions-done
+      - notContains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/other-run
+
+  - it: labels the reprocess and reset Jobs with the release, so that the hook finds them
+    templates:
+      - reprocess-all_cronjob.yaml
+      - reprocess-interactions_cronjob.yaml
+      - reprocess-model-issues_cronjob.yaml
+      - reprocess-model-suggestions_cronjob.yaml
+      - reprocess-user-intelligence_cronjob.yaml
+      - reset-interactions_cronjob.yaml
+      - reset-model-suggestion_cronjob.yaml
+      - reset-user-intelligence_cronjob.yaml
+      - spawn-enrich-interaction-null-full-action_cronjob.yaml
+    set:
+      reprocessing.all.enabled: true
+      reprocessing.interactions.enabled: true
+      reprocessing.modelIssues.enabled: true
+      reprocessing.modelSuggestions.enabled: true
+      reprocessing.userIntelligence.enabled: true
+      reprocessing.spawnEnrichInteractionNullFullAction.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/instance"]
+          value: nebuly
+      - equal:
+          path: spec.jobTemplate.metadata.labels["platform.nebuly.com/processing-stage"]
+          value: primary

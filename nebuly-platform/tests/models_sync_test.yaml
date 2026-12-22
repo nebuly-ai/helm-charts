@@ -8,12 +8,19 @@ release:
   name: nebuly
   namespace: nebuly
 templates:
-  - models-sync_job.yaml
+  - models-sync_cronjob.yaml
+  - models-sync_launcher.yaml
   - models-sync_secret.yaml
   - model-registry_secret.yaml
 tests:
   - it: does not render the sync Job or its Secret by default
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: does not render the sync launcher by default
+    template: models-sync_launcher.yaml
     asserts:
       - hasDocuments:
           count: 0
@@ -24,45 +31,44 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the sync Job as a post-install/post-upgrade hook
-    template: models-sync_job.yaml
+  - it: renders the sync as a suspended CronJob in the release, not as a hook
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
       aiModels.sync.source.clientSecret: source-secret
     asserts:
       - isKind:
-          of: Job
+          of: CronJob
       - equal:
           path: metadata.name
           value: nebuly-models-sync
       - equal:
           path: metadata.namespace
           value: nebuly
-      - equal:
+      - notExists:
           path: metadata.annotations["helm.sh/hook"]
-          value: post-upgrade, post-install
       - equal:
-          path: metadata.annotations["helm.sh/hook-weight"]
-          value: "-3"
+          path: spec.suspend
+          value: true
       - equal:
-          path: metadata.annotations["helm.sh/hook-delete-policy"]
-          value: before-hook-creation
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/component"]
+          value: models-sync
       - equal:
-          path: spec.backoffLimit
+          path: spec.jobTemplate.spec.backoffLimit
           value: 0
       - equal:
-          path: spec.template.spec.restartPolicy
+          path: spec.jobTemplate.spec.template.spec.restartPolicy
           value: Never
       - matchRegex:
-          path: spec.template.spec.containers[0].image
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
           pattern: ^ghcr\.io/nebuly-ai/nebuly-models-sync:.+$
       - equal:
-          path: spec.template.spec.containers[0].imagePullPolicy
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
           value: IfNotPresent
 
   - it: syncs every configured model to the target registry
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -71,42 +77,42 @@ tests:
       aiModels.modelEmbedding.name: custom-embedding
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].command[0]
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[0]
           value: models-sync
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: interaction-analyzer-7b-v2:99
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: custom-embedding:2
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: decision-classifier:1
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: tier-assignor:1
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: segmentation:1
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: enrich-segmentation:2
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: --target-registry
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: azure_storage
 
   - it: reads source credentials from the chart secret
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
       aiModels.sync.source.clientSecret: source-secret
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: SOURCE_AZURE_CLIENT_ID
             valueFrom:
@@ -114,7 +120,7 @@ tests:
                 name: nebuly-models-sync
                 key: source-azure-client-id
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: SOURCE_AZURE_CLIENT_SECRET
             valueFrom:
@@ -123,7 +129,7 @@ tests:
                 key: source-azure-client-secret
 
   - it: reads source credentials from an existing secret
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.existingSecret.name: sync-credentials
@@ -131,7 +137,7 @@ tests:
       aiModels.sync.source.existingSecret.clientSecretKey: secret
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: SOURCE_AZURE_CLIENT_ID
             valueFrom:
@@ -139,7 +145,7 @@ tests:
                 name: sync-credentials
                 key: id
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: SOURCE_AZURE_CLIENT_SECRET
             valueFrom:
@@ -148,7 +154,7 @@ tests:
                 key: secret
 
   - it: configures an azure_storage target
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -159,28 +165,28 @@ tests:
       aiModels.azure.managedIdentityClientId: identity-id
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_STORAGE_ACCOUNT_NAME
             value: modelsaccount
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_STORAGE_CONTAINER_NAME
             value: models
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_TENANT_ID
             value: tenant-id
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_CLIENT_ID
             value: identity-id
 
   - it: configures an aws_s3 target
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -189,15 +195,15 @@ tests:
       aiModels.aws.bucketName: models-bucket
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: aws_s3
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AWS_S3_BUCKET_NAME
             value: models-bucket
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AWS_ACCESS_KEY_ID
             valueFrom:
@@ -205,13 +211,13 @@ tests:
                 name: nebuly-model-registry
                 key: aws-access-key-id
       - notContains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_STORAGE_ACCOUNT_NAME
           any: true
 
   - it: configures a gcp_bucket target
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -221,18 +227,18 @@ tests:
       aiModels.gcp.projectName: example-project
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: GCP_BUCKET_NAME
             value: models-bucket
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: GCP_PROJECT_NAME
             value: example-project
 
   - it: adds no target registry variables for azure_ml
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -240,21 +246,21 @@ tests:
       aiModels.registry: azure_ml
     asserts:
       - contains:
-          path: spec.template.spec.containers[0].command
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
           content: azure_ml
       - notContains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AZURE_STORAGE_ACCOUNT_NAME
           any: true
       - notContains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: AWS_S3_BUCKET_NAME
           any: true
 
   - it: applies pod settings, resources, extra env and volumes
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
@@ -291,67 +297,67 @@ tests:
         podAntiAffinity: {}
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].imagePullPolicy
+          path: spec.jobTemplate.spec.template.spec.containers[0].imagePullPolicy
           value: Always
       - equal:
-          path: spec.template.spec.imagePullSecrets[0].name
+          path: spec.jobTemplate.spec.template.spec.imagePullSecrets[0].name
           value: regcred
       - equal:
-          path: spec.template.metadata.annotations["example.com/annotation"]
+          path: spec.jobTemplate.spec.template.metadata.annotations["example.com/annotation"]
           value: "yes"
       - equal:
-          path: spec.template.metadata.labels.team
+          path: spec.jobTemplate.spec.template.metadata.labels.team
           value: ml
       - equal:
-          path: spec.template.spec.securityContext.runAsUser
+          path: spec.jobTemplate.spec.template.spec.securityContext.runAsUser
           value: 1000
       - equal:
-          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          path: spec.jobTemplate.spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
       - equal:
-          path: spec.template.spec.containers[0].resources.limits.memory
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.limits.memory
           value: 32Gi
       - contains:
-          path: spec.template.spec.containers[0].env
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
           content:
             name: MY_ENV_VAR
             value: my-value
       - equal:
-          path: spec.template.spec.volumes
+          path: spec.jobTemplate.spec.template.spec.volumes
           value:
             - name: extra
               emptyDir: {}
       - equal:
-          path: spec.template.spec.containers[0].volumeMounts
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
           value:
             - name: extra
               mountPath: /extra
       - equal:
-          path: spec.template.spec.nodeSelector.pool
+          path: spec.jobTemplate.spec.template.spec.nodeSelector.pool
           value: ml
       - equal:
-          path: spec.template.spec.tolerations[0].key
+          path: spec.jobTemplate.spec.template.spec.tolerations[0].key
           value: dedicated
       - exists:
-          path: spec.template.spec.affinity
+          path: spec.jobTemplate.spec.template.spec.affinity
 
   - it: omits optional pod fields by default
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: source-id
       aiModels.sync.source.clientSecret: source-secret
     asserts:
       - notExists:
-          path: spec.template.spec.volumes
+          path: spec.jobTemplate.spec.template.spec.volumes
       - notExists:
-          path: spec.template.spec.containers[0].volumeMounts
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
       - notExists:
-          path: spec.template.spec.nodeSelector
+          path: spec.jobTemplate.spec.template.spec.nodeSelector
       - notExists:
-          path: spec.template.spec.tolerations
+          path: spec.jobTemplate.spec.template.spec.tolerations
       - notExists:
-          path: spec.template.spec.affinity
+          path: spec.jobTemplate.spec.template.spec.affinity
 
   - it: stores the source credentials in the sync Secret
     template: models-sync_secret.yaml
@@ -395,3 +401,117 @@ tests:
             azure-client-secret: azureml-secret
             aws-access-key-id: ""
             aws-secret-access-key: ""
+
+  - it: starts the sync after each install and upgrade without waiting for it
+    template: models-sync_launcher.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      aiModels.sync.nodeSelector:
+        pool: sync
+      imagePullSecrets:
+        - name: regcred
+    asserts:
+      - equal:
+          path: metadata.name
+          value: nebuly-models-sync-launcher
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: post-install,post-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-models-sync-launcher
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value:
+            - kubectl
+            - delete
+            - job/nebuly-models-sync
+            - --namespace=nebuly
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=300s
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - kubectl
+            - create
+            - job
+            - nebuly-models-sync
+            - --from=cronjob/nebuly-models-sync
+            - --namespace=nebuly
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^registry.k8s.io/kubectl:v.+$
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            pool: sync
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+
+  - it: lets the launcher only replace the sync Job
+    template: models-sync_launcher.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["batch"]
+              resources: ["cronjobs"]
+              resourceNames: ["nebuly-models-sync"]
+              verbs: ["get"]
+            - apiGroups: ["batch"]
+              resources: ["jobs"]
+              resourceNames: ["nebuly-models-sync"]
+              verbs: ["get", "list", "watch", "delete"]
+            - apiGroups: ["batch"]
+              resources: ["jobs"]
+              verbs: ["create"]
+
+  - it: uses the shared kubectl settings in the launcher
+    template: models-sync_launcher.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    set:
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: source-id
+      aiModels.sync.source.clientSecret: source-secret
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+      kubectl.resources:
+        requests:
+          cpu: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 1

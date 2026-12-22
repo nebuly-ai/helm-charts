@@ -36,12 +36,12 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       securityContext:
-        {{- toYaml .Values.preUpgrade.podSecurityContext | nindent 8 }}
+        {{- toYaml .Values.kubectl.podSecurityContext | nindent 8 }}
       initContainers:
         # Foreground deletion: each object goes only once its pods are gone, which also kills the
         # Jobs the CronJob is running. --wait returns when every object is gone.
         - name: stop-workloads
-          {{- include "preUpgrade.kubectlContainer" . | nindent 10 }}
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
           command:
             - kubectl
             - delete
@@ -51,21 +51,25 @@ spec:
             {{- range (include "preUpgrade.cronJobs" . | fromJsonArray) }}
             - cronjob/{{ . }}
             {{- end }}
+            {{- range (include "preUpgrade.runningProcessingJobs" . | fromJsonArray) }}
+            - job/{{ . }}
+            {{- end }}
             - --namespace={{ include "nebuly-platform.namespace" . }}
             - --cascade=foreground
             - --ignore-not-found=true
             - --wait=true
             - --timeout={{ .Values.preUpgrade.activeDeadlineSeconds }}s
       containers:
-        # process-all runs started with `kubectl create job --from=cronjob/...`: the deletion above
-        # does not wait for them.
+        # Processing runs that the deletion above does not wait for: process-all runs started with
+        # `kubectl create job --from=cronjob/...`, and reprocess and reset runs. Finished runs stay.
         - name: stop-processing-runs
-          {{- include "preUpgrade.kubectlContainer" . | nindent 10 }}
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
           command:
             - kubectl
             - delete
             - jobs
             - --selector={{ include "preUpgrade.processingSelector" . }}
+            - --field-selector=status.successful=0
             - --namespace={{ include "nebuly-platform.namespace" . }}
             - --cascade=foreground
             - --ignore-not-found=true

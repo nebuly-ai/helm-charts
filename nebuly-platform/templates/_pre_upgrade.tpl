@@ -81,29 +81,41 @@ JSON list of the CronJobs the hook deletes, with the Jobs they are running.
 {{- end }}
 
 {{/*
-Label selector of the process-all Jobs of the release, the ones started by hand included.
+Label selector of the processing Jobs of the release: process-all, reprocess and reset runs, the
+ones started by hand or by the backend included.
 */}}
 {{- define "preUpgrade.processingSelector" -}}
 {{- printf "app.kubernetes.io/instance=%s,platform.nebuly.com/processing-stage=primary" .Release.Name -}}
 {{- end }}
 
 {{/*
-Image, security context, resources and environment of the kubectl containers.
+JSON list of the CronJobs that start processing Jobs. The reprocess and reset names are the ones
+set in their templates.
 */}}
-{{- define "preUpgrade.kubectlContainer" -}}
-image: "{{ .Values.preUpgrade.image.repository }}:{{ .Values.preUpgrade.image.tag }}"
-imagePullPolicy: {{ .Values.preUpgrade.image.pullPolicy }}
-securityContext:
-  {{- toYaml .Values.preUpgrade.securityContext | nindent 2 }}
-env:
-  # kubectl writes its discovery cache under $HOME.
-  - name: HOME
-    value: /tmp
-resources:
-  {{- toYaml .Values.preUpgrade.resources | nindent 2 }}
-volumeMounts:
-  - name: tmp
-    mountPath: /tmp
+{{- define "preUpgrade.processingCronJobs" -}}
+{{- list (include "jobProcessAll.fullname" .) "reprocess-all" "reprocess-interactions" "reprocess-model-issues" "reprocess-model-suggestions" "reprocess-user-intelligence" "reset-interactions" "reset-model-suggestion" "reset-user-intelligence" "spawn-enrich-interaction-null-full-action" | toJson -}}
+{{- end }}
+
+{{/*
+JSON list of the running Jobs of the processing CronJobs, found with lookup (so empty with ArgoCD).
+Reprocess and reset runs started before the chart labelled them with the release do not match the
+processing selector: the hook deletes them by name.
+*/}}
+{{- define "preUpgrade.runningProcessingJobs" -}}
+{{- $owners := include "preUpgrade.processingCronJobs" . | fromJsonArray -}}
+{{- $names := list -}}
+{{- $jobs := lookup "batch/v1" "Job" (include "nebuly-platform.namespace" .) "" -}}
+{{- range (dig "items" list $jobs) -}}
+{{- $job := . -}}
+{{- if gt (int (dig "status" "active" 0 $job)) 0 -}}
+{{- range (dig "metadata" "ownerReferences" list $job) -}}
+{{- if and (eq .kind "CronJob") (has .name $owners) -}}
+{{- $names = append $names $job.metadata.name -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $names | uniq | toJson -}}
 {{- end }}
 
 {{/*

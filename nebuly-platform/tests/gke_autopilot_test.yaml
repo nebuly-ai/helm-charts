@@ -10,7 +10,8 @@ release:
   namespace: nebuly
 templates:
   - primary-process-all_cronjob.yaml
-  - models-sync_job.yaml
+  - models-sync_cronjob.yaml
+  - models-sync_launcher.yaml
   - ch_installation.yaml
   - ch_keeper.yaml
   - alloy_daemonset.yaml
@@ -48,14 +49,14 @@ tests:
           value: false
 
   - it: downloads the models to an ephemeral volume
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.source.clientId: client-id
       aiModels.sync.source.clientSecret: client-secret
     asserts:
       - equal:
-          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
+          path: spec.jobTemplate.spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
           value: standard-rwo
 
   - it: spreads ClickHouse across zones on standard-rwo

@@ -17,6 +17,7 @@ spec:
   jobTemplate:
     metadata:
       labels:
+        {{- include "nebuly-platform.selectorLabels" . | nindent 10 }}
         {{- include "primaryProcessing.commonLabels" . | nindent 10 }}
     spec:
       {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" nil) }}

@@ -662,3 +662,23 @@ Params: root, job (optional).
 ttlSecondsAfterFinished: {{ $value }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Image, security context, resources and environment of a kubectl container, with a writable /tmp
+from a `tmp` emptyDir volume.
+*/}}
+{{- define "nebuly-platform.kubectlContainer" -}}
+image: "{{ .Values.kubectl.image.repository }}:{{ .Values.kubectl.image.tag }}"
+imagePullPolicy: {{ .Values.kubectl.image.pullPolicy }}
+securityContext:
+  {{- toYaml .Values.kubectl.securityContext | nindent 2 }}
+env:
+  # kubectl writes its discovery cache under $HOME.
+  - name: HOME
+    value: /tmp
+resources:
+  {{- toYaml .Values.kubectl.resources | nindent 2 }}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+{{- end }}

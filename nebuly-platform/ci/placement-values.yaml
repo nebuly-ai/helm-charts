@@ -1,6 +1,6 @@
 # In-cluster ClickHouse with Keeper and custom placement (affinity, tolerations and
-# topology spread constraints), Alloy with its own tolerations and namespaced RBAC, and the
-# pre-upgrade migration hook.
+# topology spread constraints), Alloy with its own tolerations and namespaced RBAC, and the models
+# sync with its launcher hook.
 
 frontend:
   backendApiUrl: https://api.example.com
@@ -27,6 +27,11 @@ aiModels:
   registry: aws_s3
   aws:
     bucketName: models-example
+  sync:
+    enabled: true
+    source:
+      clientId: example-client-id
+      clientSecret: example-client-secret
 
 clickhouse:
   enabled: true
@@ -75,6 +80,3 @@ telemetry:
         effect: NoSchedule
     rbac:
       namespaced: true
-
-preUpgrade:
-  enabled: true
