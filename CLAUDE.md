@@ -130,5 +130,6 @@ Pushing a tag `<chart>-vX.Y.Z` (for example `nebuly-platform-vX.Y.Z`, matching t
 ## Other
 
 - Commits follow conventional commits, lowercase and imperative: `feat: ...`, `fix: ...`, `chore: update backend`.
+- Branch names, commit messages, PR titles, descriptions and comments are public too. Never put issue tracker IDs or links, customer names or internal details in them. Name branches after the change (`feature/network-policies`), not the branch name the issue tracker suggests.
 - Adding a dependency with a copyleft license (LGPL, AGPL)? Add it to `NOTICE.md`.
 - Super-linter runs on PRs (Markdown, natural language, bash/shfmt, gitleaks). Keep scripts in `nebuly-platform/files/` shfmt-clean.
