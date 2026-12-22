@@ -20,8 +20,13 @@
   * If a migration fails, the upgrade fails and the workloads stay stopped: fix the cause and run the upgrade again. Do not roll back.
   * Reprocess and reset runs in progress are killed by migrating upgrades, and by every ArgoCD sync: start them again afterwards.
   * To keep the previous behavior, set `preUpgrade.enabled: false`. Do so too if you render the chart with `helm template` and apply it with `kubectl`.
-* The models sync (`aiModels.sync.enabled`) no longer blocks installs and upgrades, so its time does not add to the migrations. It is now a suspended `<release>-models-sync` CronJob, never scheduled, and a `post-install`/`post-upgrade` hook starts a Job from it (`kubectl create job --from=cronjob/...`) without waiting for it. The hook replaces a sync still running from a previous upgrade.
-  * A failed sync no longer fails the upgrade: check it with `kubectl get job <release>-models-sync` and its logs.
+* The models sync (`aiModels.sync.enabled`) now starts at the beginning of installs and upgrades, and they no longer wait for it, so it runs while the migrations do. Before, it ran after the release was applied, so the full-processing pods could not start until it was done. When the model versions changed, an upgrade with `--wait` (or Flux, which waits by default) could time out, and an ArgoCD sync could hang, because the sync only started once the processing was ready.
+  * The sync is now a suspended `<release>-models-sync` CronJob, never scheduled, rendered as a `pre-install`/`pre-upgrade` hook (ArgoCD `PreSync`) so that it holds the new model versions. A second hook, `<release>-models-sync-launcher`, starts a Job from it (`kubectl create job --from=cronjob/...`) without waiting for it, and replaces a sync still running from a previous upgrade.
+  * The source credentials Secret is now a hook too, renamed `<release>-models-sync-credentials`. The `<release>-model-registry` Secret is still applied with the release: on a fresh install the sync waits for it, and an upgrade that changes the target registry credentials syncs with the previous ones (run the sync again by hand, see below).
+  * ArgoCD: the previous `<release>-models-sync` Secret is no longer in the chart. Sync once with pruning, or delete it, otherwise the application stays OutOfSync.
+  * The processing pods wait for the models: their `pre-start-models` init container fails and restarts until the sync is done.
+  * A failed sync no longer fails the upgrade by itself, but the full-processing pods cannot start without the models. So an upgrade with `--wait` (or Flux) times out, and an ArgoCD sync waits at wave 2, until a sync succeeds. Check it with `kubectl get job <release>-models-sync` and its logs.
+  * Hooks are not deleted by `helm uninstall`: the CronJob and the credentials Secret stay. The README shows how to remove them.
   * To run it again by hand: `kubectl delete job <release>-models-sync --ignore-not-found` then `kubectl create job <release>-models-sync --from=cronjob/<release>-models-sync`.
   * Mirror the `kubectl` image too (see above) if your cluster cannot pull from `registry.k8s.io`.
 

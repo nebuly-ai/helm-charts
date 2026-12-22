@@ -8,8 +8,10 @@ metadata:
     {{- include "modelsSync.labels" . | nindent 4 }}
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
-# Never scheduled: the models-sync-launcher hook starts a Job from it after each install and upgrade,
-# without waiting for it. Start one by hand with `kubectl create job --from=cronjob/<name> <name>`.
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -55 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
+# A hook, so that it holds the new model versions before the upgrade applies the release. Never
+# scheduled: the models-sync-launcher hook starts a Job from it, without waiting for it. Start one
+# by hand with `kubectl create job --from=cronjob/<name> <name>`.
 spec:
   schedule: 0 0 30 2 * # Never
   suspend: true
@@ -78,12 +80,12 @@ spec:
                 - name: "SOURCE_AZURE_CLIENT_ID"
                   valueFrom:
                     secretKeyRef:
-                      name: {{ (tpl .Values.aiModels.sync.source.existingSecret.name . ) | default (include "modelsSync.fullname" .) }}
+                      name: {{ include "modelsSync.secretName" . }}
                       key: {{ .Values.aiModels.sync.source.existingSecret.clientIdKey | default "source-azure-client-id" }}
                 - name: "SOURCE_AZURE_CLIENT_SECRET"
                   valueFrom:
                     secretKeyRef:
-                      name: {{ (tpl .Values.aiModels.sync.source.existingSecret.name . ) | default (include "modelsSync.fullname" .) }}
+                      name: {{ include "modelsSync.secretName" . }}
                       key: {{ .Values.aiModels.sync.source.existingSecret.clientSecretKey | default "source-azure-client-secret" }}
                 # -- Target registry
                 {{- if eq .Values.aiModels.registry "azure_storage" }}

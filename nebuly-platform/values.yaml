@@ -673,10 +673,10 @@ aiModels:
   # -- Settings for the Sync Job that pulls AI models from Nebuly's private registry
   # and makes them available in your platform's registry. The Job checks if the
   # specified model versions are available in your private registry. If not, it pulls
-  # them from Nebuly's registry and pushes them to your registry. After each install and
-  # upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (suspended, never
-  # scheduled) without waiting for it, so its time does not add to the upgrade. Check it with
-  # `kubectl get job <release>-models-sync`.
+  # them from Nebuly's registry and pushes them to your registry. At the start of each install
+  # and upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (a hook too,
+  # suspended, never scheduled) without waiting for it, so it runs while the migrations do and
+  # its time does not add to the upgrade. Check it with `kubectl get job <release>-models-sync`.
   # @default -- -
   sync:
     # -- Enable or disable the Sync Job. Default is false for compatibility reasons.

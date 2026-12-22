@@ -228,8 +228,11 @@ collected while the ingestion worker is stopped, and are processed once it is ba
 The chart compares the images with the running ones, so upgrades that do not change them do not
 stop anything. To run the hooks on every upgrade, set `preUpgrade.onlyWhenImagesChange: false`.
 
-The models sync (`aiModels.sync`) does not delay the upgrade: a `post-upgrade` hook starts it
-without waiting for it.
+The models sync (`aiModels.sync`) does not delay the upgrade: a `pre-upgrade` hook starts it
+before the other hooks, without waiting for it, so it downloads the new model versions while the
+migrations run. The processing pods wait for the models: their `pre-start-models` init container
+fails, and restarts, until the sync is done. The upgrade, with `--wait`, waits for them up to its
+timeout.
 
 Helm waits for each hook up to the upgrade timeout, and the migrations can take several minutes
 on large databases. Pass a `--timeout` long enough for them:
@@ -279,6 +282,11 @@ ArgoCD waits for each wave to be ready before the next one, so the scheduler and
 only start once the migrations are done. Every sync restarts them, even when the images do not
 change.
 
+With `aiModels.sync.enabled`, a `PreSync` hook first starts the models sync, without waiting for
+it, so it downloads the new model versions while the waves are applied. The full-processing pods
+wait for the models, so wave 2 can wait for the sync. Every sync starts the models sync again,
+and replaces one still running.
+
 ## Uninstalling the Chart
 
 To uninstall/delete the `my-release` deployment:
@@ -289,11 +297,11 @@ helm uninstall my-release
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
-The resources of the pre-upgrade hook and of the models sync hook are not part of the release and
-can stay. Remove them with:
+The resources of the pre-upgrade hook and of the models sync hooks are not part of the release and
+can stay, including the `<release>-models-sync-credentials` Secret. Remove them with:
 
 ```bash
-kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
+kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret \
   -l 'app.kubernetes.io/instance=my-release,app.kubernetes.io/component in (nebuly-pre-upgrade,models-sync)'
 ```
 
@@ -327,7 +335,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job \
 | aiModels.gcp.bucketName | string | `""` | The name of the GCP bucket. |
 | aiModels.gcp.projectName | string | `""` | The name of the GCP project containing the bucket. |
 | aiModels.registry | string | `""` | The kind of registry used to store the AI models. Available values are: "azure_ml", "aws_s3", "azure_storage", "gcp_bucket" |
-| aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. After each install and upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (suspended, never scheduled) without waiting for it, so its time does not add to the upgrade. Check it with `kubectl get job <release>-models-sync`. |
+| aiModels.sync | object | - | Settings for the Sync Job that pulls AI models from Nebuly's private registry and makes them available in your platform's registry. The Job checks if the specified model versions are available in your private registry. If not, it pulls them from Nebuly's registry and pushes them to your registry. At the start of each install and upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (a hook too, suspended, never scheduled) without waiting for it, so it runs while the migrations do and its time does not add to the upgrade. Check it with `kubectl get job <release>-models-sync`. |
 | aiModels.sync.enabled | bool | `false` | Enable or disable the Sync Job. Default is false for compatibility reasons. |
 | aiModels.sync.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
 | aiModels.sync.ephemeralVolume | object | - | Store the downloaded models on a generic ephemeral volume mounted on `/tmp`, instead of the node disk. Use it where the node ephemeral storage of a pod is limited, such as GKE Autopilot (10Gi). The volume is deleted with the pod. |

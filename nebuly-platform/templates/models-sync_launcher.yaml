@@ -1,6 +1,6 @@
 {{- if .Values.aiModels.sync.enabled }}
-{{- /* Starts the models sync after each install and upgrade without waiting for it: Helm waits
-for a hook Job, so the sync is not a hook itself. */}}
+{{- /* Starts the models sync at the start of each install and upgrade, before the migrations,
+without waiting for it: Helm and ArgoCD wait for a hook Job, so the sync Job is not a hook itself. */}}
 {{- $name := printf "%s-%s" .Release.Name "models-sync-launcher" | trunc 63 | trimSuffix "-" }}
 {{- $sync := include "modelsSync.fullname" . }}
 apiVersion: v1
@@ -11,9 +11,7 @@ metadata:
   labels:
     {{- include "modelsSync.labels" . | nindent 4 }}
   annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "-10"
-    helm.sh/hook-delete-policy: before-hook-creation
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -23,9 +21,7 @@ metadata:
   labels:
     {{- include "modelsSync.labels" . | nindent 4 }}
   annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "-10"
-    helm.sh/hook-delete-policy: before-hook-creation
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
 rules:
   # Read the CronJob passed to --from.
   - apiGroups: ["batch"]
@@ -40,6 +36,10 @@ rules:
   - apiGroups: ["batch"]
     resources: ["jobs"]
     verbs: ["create"]
+  # Wait until the pods of the previous sync are gone.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -49,9 +49,7 @@ metadata:
   labels:
     {{- include "modelsSync.labels" . | nindent 4 }}
   annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "-10"
-    helm.sh/hook-delete-policy: before-hook-creation
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
@@ -69,15 +67,13 @@ metadata:
   labels:
     {{- include "modelsSync.labels" . | nindent 4 }}
   annotations:
-    helm.sh/hook: post-install,post-upgrade
-    helm.sh/hook-weight: "0"
-    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -50 "helmDeletePolicy" "before-hook-creation,hook-succeeded" "argoDeletePolicy" "BeforeHookCreation,HookSucceeded") | nindent 4 }}
 spec:
   {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
   {{- . | nindent 2 }}
   {{- end }}
   backoffLimit: 0
-  activeDeadlineSeconds: 360
+  activeDeadlineSeconds: 660
   template:
     metadata:
       labels:
@@ -104,6 +100,17 @@ spec:
             - --cascade=foreground
             - --ignore-not-found=true
             - --wait=true
+            - --timeout=300s
+        # Replacing the CronJob deletes the previous sync Job without waiting for its pods.
+        - name: wait-previous-sync
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - wait
+            - --for=delete
+            - pod
+            - --selector=batch.kubernetes.io/job-name={{ $sync }}
+            - --namespace={{ include "nebuly-platform.namespace" . }}
             - --timeout=300s
       containers:
         - name: start-sync

@@ -31,7 +31,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the sync as a suspended CronJob in the release, not as a hook
+  - it: renders the sync as a suspended CronJob hook created before the launcher
     template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
@@ -46,8 +46,24 @@ tests:
       - equal:
           path: metadata.namespace
           value: nebuly
-      - notExists:
+      - equal:
           path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-55"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-55"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation
       - equal:
           path: spec.suspend
           value: true
@@ -117,7 +133,7 @@ tests:
             name: SOURCE_AZURE_CLIENT_ID
             valueFrom:
               secretKeyRef:
-                name: nebuly-models-sync
+                name: nebuly-models-sync-credentials
                 key: source-azure-client-id
       - contains:
           path: spec.jobTemplate.spec.template.spec.containers[0].env
@@ -125,7 +141,7 @@ tests:
             name: SOURCE_AZURE_CLIENT_SECRET
             valueFrom:
               secretKeyRef:
-                name: nebuly-models-sync
+                name: nebuly-models-sync-credentials
                 key: source-azure-client-secret
 
   - it: reads source credentials from an existing secret
@@ -359,7 +375,7 @@ tests:
       - notExists:
           path: spec.jobTemplate.spec.template.spec.affinity
 
-  - it: stores the source credentials in the sync Secret
+  - it: stores the source credentials in a Secret hook created before the sync
     template: models-sync_secret.yaml
     set:
       aiModels.sync.enabled: true
@@ -370,7 +386,19 @@ tests:
           of: Secret
       - equal:
           path: metadata.name
-          value: nebuly-models-sync
+          value: nebuly-models-sync-credentials
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-60"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
       - equal:
           path: metadata.namespace
           value: nebuly
@@ -402,7 +430,7 @@ tests:
             aws-access-key-id: ""
             aws-secret-access-key: ""
 
-  - it: starts the sync after each install and upgrade without waiting for it
+  - it: starts the sync before the other upgrade hooks without waiting for it
     template: models-sync_launcher.yaml
     documentSelector:
       path: kind
@@ -421,13 +449,26 @@ tests:
           value: nebuly-models-sync-launcher
       - equal:
           path: metadata.annotations["helm.sh/hook"]
-          value: post-install,post-upgrade
+          value: pre-install,pre-upgrade
+      # Before the stop hook (-20) and the migrations.
       - equal:
           path: metadata.annotations["helm.sh/hook-weight"]
-          value: "0"
+          value: "-50"
       - equal:
           path: metadata.annotations["helm.sh/hook-delete-policy"]
           value: before-hook-creation,hook-succeeded
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-50"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation,HookSucceeded
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 660
       - equal:
           path: spec.template.spec.serviceAccountName
           value: nebuly-models-sync-launcher
@@ -441,6 +482,16 @@ tests:
             - --cascade=foreground
             - --ignore-not-found=true
             - --wait=true
+            - --timeout=300s
+      - equal:
+          path: spec.template.spec.initContainers[1].command
+          value:
+            - kubectl
+            - wait
+            - --for=delete
+            - pod
+            - --selector=batch.kubernetes.io/job-name=nebuly-models-sync
+            - --namespace=nebuly
             - --timeout=300s
       - equal:
           path: spec.template.spec.containers[0].command
@@ -478,7 +529,10 @@ tests:
     asserts:
       - equal:
           path: metadata.annotations["helm.sh/hook-weight"]
-          value: "-10"
+          value: "-60"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
       - equal:
           path: rules
           value:
@@ -493,6 +547,9 @@ tests:
             - apiGroups: ["batch"]
               resources: ["jobs"]
               verbs: ["create"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["get", "list", "watch"]
 
   - it: uses the shared kubectl settings in the launcher
     template: models-sync_launcher.yaml
