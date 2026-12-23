@@ -20,7 +20,8 @@ templates:
   - ch-backup_cronjob.yaml
   - ch-backup_restore_cronjob.yaml
   - kafka-cluster_main.yaml
-  - models-sync_job.yaml
+  - models-sync_cronjob.yaml
+  - models-sync_launcher.yaml
 tests:
   # Default requests
 
@@ -210,24 +211,24 @@ tests:
   # Models sync
 
   - it: requests CPU for the models sync and has no ephemeral volume by default
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].resources.requests
+          path: spec.jobTemplate.spec.template.spec.containers[0].resources.requests
           value:
             cpu: 250m
             memory: 4Gi
       - notExists:
-          path: spec.template.spec.volumes
+          path: spec.jobTemplate.spec.template.spec.volumes
       - notExists:
-          path: spec.template.spec.containers[0].volumeMounts
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
       - notExists:
-          path: spec.template.spec.securityContext.fsGroup
+          path: spec.jobTemplate.spec.template.spec.securityContext.fsGroup
 
   - it: mounts an ephemeral volume on /tmp when enabled
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.ephemeralVolume.enabled: true
@@ -241,17 +242,17 @@ tests:
           mountPath: /extra
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].volumeMounts
+          path: spec.jobTemplate.spec.template.spec.containers[0].volumeMounts
           value:
             - name: tmp
               mountPath: /tmp
             - name: extra
               mountPath: /extra
       - equal:
-          path: spec.template.spec.volumes[0].name
+          path: spec.jobTemplate.spec.template.spec.volumes[0].name
           value: tmp
       - equal:
-          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec
+          path: spec.jobTemplate.spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec
           value:
             accessModes:
               - ReadWriteOnce
@@ -260,16 +261,16 @@ tests:
               requests:
                 storage: 200Gi
       - equal:
-          path: spec.template.spec.volumes[1].name
+          path: spec.jobTemplate.spec.template.spec.volumes[1].name
           value: extra
       - equal:
-          path: spec.template.spec.securityContext
+          path: spec.jobTemplate.spec.template.spec.securityContext
           value:
             runAsNonRoot: true
             fsGroup: 1000
 
   - it: uses the default storage class and keeps the configured fsGroup
-    template: models-sync_job.yaml
+    template: models-sync_cronjob.yaml
     set:
       aiModels.sync.enabled: true
       aiModels.sync.ephemeralVolume.enabled: true
@@ -278,10 +279,10 @@ tests:
         fsGroup: 2000
     asserts:
       - notExists:
-          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
+          path: spec.jobTemplate.spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.storageClassName
       - equal:
-          path: spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.resources.requests.storage
+          path: spec.jobTemplate.spec.template.spec.volumes[0].ephemeral.volumeClaimTemplate.spec.resources.requests.storage
           value: 128Gi
       - equal:
-          path: spec.template.spec.securityContext.fsGroup
+          path: spec.jobTemplate.spec.template.spec.securityContext.fsGroup
           value: 2000

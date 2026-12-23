@@ -301,6 +301,27 @@ app.kubernetes.io/component: models-sync
 {{- printf "%s-%s" .Release.Name "models-sync" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
+{{- /* Not the CronJob name: Helm would delete a Secret of that name, a release resource up to
+v1.114, at the end of the upgrade that turns it into a hook. */}}
+{{- define "modelsSync.credentialsSecretName" -}}
+{{- printf "%s-%s" .Release.Name "models-sync-credentials" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{- define "modelsSync.secretName" -}}
+{{- (tpl .Values.aiModels.sync.source.existingSecret.name . ) | default (include "modelsSync.credentialsSecretName" .) }}
+{{- end }}
+
+{{- /* The sync starts before the migrations, so the processing does not wait for it after them.
+Params: root, weight, helmDeletePolicy, argoDeletePolicy. */}}
+{{- define "modelsSync.hookAnnotations" -}}
+helm.sh/hook: pre-install,pre-upgrade
+helm.sh/hook-weight: {{ .weight | quote }}
+helm.sh/hook-delete-policy: {{ .helmDeletePolicy }}
+argocd.argoproj.io/hook: PreSync
+argocd.argoproj.io/sync-wave: {{ .weight | quote }}
+argocd.argoproj.io/hook-delete-policy: {{ .argoDeletePolicy }}
+{{- end }}
+
 {{/*
 
 *********************************************************************
@@ -662,3 +683,23 @@ Params: root, job (optional).
 ttlSecondsAfterFinished: {{ $value }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Image, security context, resources and environment of a kubectl container, with a writable /tmp
+from a `tmp` emptyDir volume.
+*/}}
+{{- define "nebuly-platform.kubectlContainer" -}}
+image: "{{ .Values.kubectl.image.repository }}:{{ .Values.kubectl.image.tag }}"
+imagePullPolicy: {{ .Values.kubectl.image.pullPolicy }}
+securityContext:
+  {{- toYaml .Values.kubectl.securityContext | nindent 2 }}
+env:
+  # kubectl writes its discovery cache under $HOME.
+  - name: HOME
+    value: /tmp
+resources:
+  {{- toYaml .Values.kubectl.resources | nindent 2 }}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+{{- end }}

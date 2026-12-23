@@ -1,0 +1,140 @@
+{{- if .Values.aiModels.sync.enabled }}
+{{- /* Starts the models sync at the start of each install and upgrade, before the migrations,
+without waiting for it: Helm and ArgoCD wait for a hook Job, so the sync Job is not a hook itself. */}}
+{{- $name := printf "%s-%s" .Release.Name "models-sync-launcher" | trunc 63 | trimSuffix "-" }}
+{{- $sync := include "modelsSync.fullname" . }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "modelsSync.labels" . | nindent 4 }}
+  annotations:
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "modelsSync.labels" . | nindent 4 }}
+  annotations:
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
+rules:
+  # Read the CronJob passed to --from.
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    resourceNames: [{{ $sync | quote }}]
+    verbs: ["get"]
+  # Delete the previous sync Job and wait until it is gone.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    resourceNames: [{{ $sync | quote }}]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create"]
+  # Wait until the pods of the previous sync are gone.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "modelsSync.labels" . | nindent 4 }}
+  annotations:
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -60 "helmDeletePolicy" "before-hook-creation" "argoDeletePolicy" "BeforeHookCreation") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ include "nebuly-platform.namespace" . }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "modelsSync.labels" . | nindent 4 }}
+  annotations:
+    {{- include "modelsSync.hookAnnotations" (dict "root" . "weight" -50 "helmDeletePolicy" "before-hook-creation,hook-succeeded" "argoDeletePolicy" "BeforeHookCreation,HookSucceeded") | nindent 4 }}
+spec:
+  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+  backoffLimit: 0
+  activeDeadlineSeconds: 660
+  template:
+    metadata:
+      labels:
+        {{- include "modelsSync.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.kubectl.podSecurityContext | nindent 8 }}
+      initContainers:
+        # A sync still running from the previous upgrade is replaced by the new one.
+        - name: delete-previous-sync
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - delete
+            - job/{{ $sync }}
+            - --namespace={{ include "nebuly-platform.namespace" . }}
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=300s
+        # Replacing the CronJob deletes the previous sync Job without waiting for its pods.
+        - name: wait-previous-sync
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - wait
+            - --for=delete
+            - pod
+            - --selector=batch.kubernetes.io/job-name={{ $sync }}
+            - --namespace={{ include "nebuly-platform.namespace" . }}
+            - --timeout=300s
+      containers:
+        - name: start-sync
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - create
+            - job
+            - {{ $sync }}
+            - --from=cronjob/{{ $sync }}
+            - --namespace={{ include "nebuly-platform.namespace" . }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.aiModels.sync.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.aiModels.sync.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.aiModels.sync.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

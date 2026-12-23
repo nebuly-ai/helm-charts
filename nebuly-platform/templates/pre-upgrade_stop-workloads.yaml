@@ -1,0 +1,93 @@
+{{- $mode := include "preUpgrade.mode" . }}
+{{- if $mode }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ printf "%s-%s" .Release.Name "stop-workloads" | trunc 63 | trimSuffix "-" }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preUpgrade.labels" . | nindent 4 }}
+  annotations:
+    {{- include "preUpgrade.hookAnnotations" (dict "weight" -20 "wave" 0 "helmDeletePolicy" "before-hook-creation,hook-succeeded" "argoDeletePolicy" "BeforeHookCreation,HookSucceeded") | nindent 4 }}
+spec:
+  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+  backoffLimit: 0
+  # Past the timeouts of both kubectl commands, so that kubectl fails first and the logs are kept.
+  activeDeadlineSeconds: {{ add (mul .Values.preUpgrade.activeDeadlineSeconds 2) 60 }}
+  template:
+    metadata:
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" nil) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "preUpgrade.labels" . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" nil) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "preUpgrade.fullname" . }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.kubectl.podSecurityContext | nindent 8 }}
+      initContainers:
+        # Foreground deletion: each object goes only once its pods are gone, which also kills the
+        # Jobs the CronJob is running. --wait returns when every object is gone.
+        - name: stop-workloads
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - delete
+            {{- range (include "preUpgrade.deployments" (dict "root" . "mode" $mode) | fromJsonArray) }}
+            - deployment/{{ . }}
+            {{- end }}
+            {{- range (include "preUpgrade.cronJobs" . | fromJsonArray) }}
+            - cronjob/{{ . }}
+            {{- end }}
+            {{- range (include "preUpgrade.runningProcessingJobs" . | fromJsonArray) }}
+            - job/{{ . }}
+            {{- end }}
+            - --namespace={{ include "nebuly-platform.namespace" . }}
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout={{ .Values.preUpgrade.activeDeadlineSeconds }}s
+      containers:
+        # Processing runs that the deletion above does not wait for: process-all runs started with
+        # `kubectl create job --from=cronjob/...`, and reprocess and reset runs. Finished runs stay.
+        - name: stop-processing-runs
+          {{- include "nebuly-platform.kubectlContainer" . | nindent 10 }}
+          command:
+            - kubectl
+            - delete
+            - jobs
+            - --selector={{ include "preUpgrade.processingSelector" . }}
+            - --field-selector=status.successful=0
+            - --namespace={{ include "nebuly-platform.namespace" . }}
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout={{ .Values.preUpgrade.activeDeadlineSeconds }}s
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

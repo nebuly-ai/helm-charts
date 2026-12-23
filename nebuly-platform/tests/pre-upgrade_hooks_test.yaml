@@ -1,0 +1,1226 @@
+suite: pre-upgrade hook
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - pre-upgrade_rbac.yaml
+  - pre-upgrade_stop-workloads.yaml
+  - pre-upgrade_worker-migrations.yaml
+  - pre-upgrade_backend-migrations.yaml
+  - backend_scheduler_deployment.yaml
+  - full-processing_deployment.yaml
+  - primary-process-all_cronjob.yaml
+  - reprocess-all_cronjob.yaml
+  - reprocess-interactions_cronjob.yaml
+  - reprocess-model-issues_cronjob.yaml
+  - reprocess-model-suggestions_cronjob.yaml
+  - reprocess-user-intelligence_cronjob.yaml
+  - reset-interactions_cronjob.yaml
+  - reset-model-suggestion_cronjob.yaml
+  - reset-user-intelligence_cronjob.yaml
+  - spawn-enrich-interaction-null-full-action_cronjob.yaml
+tests:
+  # ---------------------------------------------------------------- disabled
+  - it: renders no hook when disabled
+    templates:
+      - pre-upgrade_rbac.yaml
+      - pre-upgrade_stop-workloads.yaml
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: keeps the ArgoCD waves of the workloads when disabled
+    templates:
+      - backend_scheduler_deployment.yaml
+      - primary-process-all_cronjob.yaml
+    set:
+      preUpgrade.enabled: false
+    asserts:
+      - notEqual:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "4"
+
+  - it: keeps the full-processing ArgoCD wave when disabled
+    template: full-processing_deployment.yaml
+    set:
+      preUpgrade.enabled: false
+      fullProcessing.enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "1"
+
+  # ---------------------------------------------------------------- stop mode (ArgoCD)
+  - it: renders the stop hook as a Helm pre-upgrade hook and an ArgoCD Sync hook
+    templates:
+      - pre-upgrade_rbac.yaml
+      - pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-pre-upgrade
+
+  - it: creates the RBAC before the stop Job
+    template: pre-upgrade_rbac.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: metadata.name
+          value: nebuly-pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-30"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation
+
+  - it: renders no migration Job when no release is found, as with ArgoCD
+    templates:
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: stops only the scheduler and the processing when no release is found, as with ArgoCD
+    template: pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.name
+          value: nebuly-stop-workloads
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-20"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation,HookSucceeded
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value:
+            - kubectl
+            - delete
+            - deployment/nebuly-backend-scheduler
+            - deployment/nebuly-full-processing
+            - cronjob/nebuly-process-all
+            - --namespace=nebuly
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=3600s
+
+  - it: renders the stop hook by default
+    template: pre-upgrade_stop-workloads.yaml
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+
+  - it: then kills the remaining processing runs of the release, keeping the finished ones
+    template: pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - kubectl
+            - delete
+            - jobs
+            - --selector=app.kubernetes.io/instance=nebuly,platform.nebuly.com/processing-stage=primary
+            - --field-selector=status.successful=0
+            - --namespace=nebuly
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=3600s
+
+  - it: lets the stop Job delete only its workloads
+    template: pre-upgrade_rbac.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apps"]
+              resources: ["deployments"]
+              resourceNames: ["nebuly-backend-scheduler", "nebuly-full-processing"]
+              verbs: ["get", "list", "watch", "delete"]
+            - apiGroups: ["batch"]
+              resources: ["cronjobs"]
+              resourceNames: ["nebuly-process-all"]
+              verbs: ["get", "list", "watch", "delete"]
+            - apiGroups: ["batch"]
+              resources: ["jobs"]
+              verbs: ["get", "list", "watch", "delete"]
+
+  - it: binds the role to the hook service account
+    template: pre-upgrade_rbac.yaml
+    documentSelector:
+      path: kind
+      value: RoleBinding
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: roleRef.name
+          value: nebuly-pre-upgrade
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: nebuly-pre-upgrade
+              namespace: nebuly
+
+  - it: runs kubectl as a non-root user with a writable home
+    template: pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-pre-upgrade
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HOME
+            value: /tmp
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^registry.k8s.io/kubectl:v.+$
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 7260
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: HOME
+            value: /tmp
+
+  - it: uses the shared kubectl settings, and overrides the deadline, pull secrets and TTL
+    template: pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+      preUpgrade.activeDeadlineSeconds: 600
+      kubectl.resources:
+        requests:
+          cpu: 1
+      imagePullSecrets:
+        - name: regcred
+      jobDefaults.ttlSecondsAfterFinished: 600
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 1260
+      - contains:
+          path: spec.template.spec.initContainers[0].command
+          content: --timeout=600s
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: --timeout=600s
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 1
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: regcred
+      - equal:
+          path: spec.ttlSecondsAfterFinished
+          value: 600
+
+  - it: brings the scheduler and process-all back after the migrations with ArgoCD
+    templates:
+      - backend_scheduler_deployment.yaml
+      - primary-process-all_cronjob.yaml
+    set:
+      preUpgrade.enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "4"
+
+  - it: brings full-processing back after the ingestion worker migrations with ArgoCD
+    template: full-processing_deployment.yaml
+    set:
+      preUpgrade.enabled: true
+      fullProcessing.enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "2"
+
+  # ---------------------------------------------------------------- migrate mode (Helm, Flux)
+  - it: stops the ingestion worker too when an installed release changes image
+    template: pre-upgrade_stop-workloads.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value:
+            - kubectl
+            - delete
+            - deployment/nebuly-backend-scheduler
+            - deployment/nebuly-ingestion-worker
+            - deployment/nebuly-full-processing
+            - cronjob/nebuly-process-all
+            - --namespace=nebuly
+            - --cascade=foreground
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=3600s
+
+  - it: lets the stop Job delete the ingestion worker when it migrates
+    template: pre-upgrade_rbac.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["apps"]
+            resources: ["deployments"]
+            resourceNames: ["nebuly-backend-scheduler", "nebuly-ingestion-worker", "nebuly-full-processing"]
+            verbs: ["get", "list", "watch", "delete"]
+
+  - it: runs the ingestion worker migrations after stopping the workloads
+    template: pre-upgrade_worker-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.name
+          value: nebuly-worker-migrations
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation,hook-succeeded
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 3600
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, entrypoints/entrypoint_pre_start.py]
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/worker:w1
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kafka-cluster-ca-cert
+            secret:
+              secretName: nebuly-kafka-cluster-ca-cert
+
+  - it: runs the backend migrations after the ingestion worker ones
+    template: pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.name
+          value: nebuly-backend-migrations
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-5"
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [python, -m, app.backend_pre_start]
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:b1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANALYTICS_SERVER
+            value: postgres.example.com
+
+  - it: migrates when the ingestion worker Deployment is missing, as after a failed upgrade
+    templates:
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders nothing when the images do not change
+    templates:
+      - pre-upgrade_rbac.yaml
+      - pre-upgrade_stop-workloads.yaml
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b1
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b1
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w1
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w1
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: migrates even when the images do not change if onlyWhenImagesChange is false
+    templates:
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      preUpgrade.onlyWhenImagesChange: false
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b1
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b1
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w1
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w1
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: uses the component resources for the migrations unless set
+    templates:
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      ingestionWorker.resources:
+        requests:
+          cpu: 2
+      backend.resources:
+        requests:
+          cpu: 2
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 2
+
+  - it: overrides the migrations resources
+    templates:
+      - pre-upgrade_worker-migrations.yaml
+      - pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      preUpgrade.workerMigrations.resources:
+        requests:
+          cpu: 3
+      preUpgrade.backendMigrations.resources:
+        requests:
+          cpu: 3
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 3
+
+  - it: applies the ingestion worker scheduling, volumes and service account to its migrations
+    template: pre-upgrade_worker-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      serviceAccount.name: nebuly-sa
+      ingestionWorker.nodeSelector:
+        pool: worker
+      ingestionWorker.volumes:
+        - name: extra
+          emptyDir: {}
+      ingestionWorker.volumeMounts:
+        - name: extra
+          mountPath: /extra
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-sa
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            pool: worker
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: applies the backend volumes to its migrations
+    template: pre-upgrade_backend-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      backend.volumes:
+        - name: extra
+          emptyDir: {}
+      backend.volumeMounts:
+        - name: extra
+          mountPath: /extra
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: b1
+      ingestionWorker.image.repository: registry.example.com/worker
+      ingestionWorker.image.tag: w1
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/backend:b0
+                containers:
+                  - name: main
+                    image: registry.example.com/backend:b0
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: registry.example.com/worker:w0
+                containers:
+                  - name: main
+                    image: registry.example.com/worker:w0
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: extra
+              emptyDir: {}
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: extra
+              mountPath: /extra
+
+  # ---------------------------------------------------------------- processing runs
+  - it: deletes by name the running Jobs of the processing CronJobs that lookup finds
+    template: pre-upgrade_stop-workloads.yaml
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: reprocess-all-manual
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: reprocess-all
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: reset-interactions-done
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: reset-interactions
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 0
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: other-run
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: not-ours
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: process-all-manual
+            namespace: nebuly
+            labels:
+              platform.nebuly.com/processing-stage: primary
+            ownerReferences:
+              - apiVersion: batch/v1
+                kind: CronJob
+                name: nebuly-process-all
+                uid: 00000000-0000-0000-0000-000000000000
+                controller: true
+          status:
+            active: !!float 1
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/reprocess-all-manual
+      - contains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/process-all-manual
+      - notContains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/reset-interactions-done
+      - notContains:
+          path: spec.template.spec.initContainers[0].command
+          content: job/other-run
+
+  - it: labels the reprocess and reset Jobs with the release, so that the hook finds them
+    templates:
+      - reprocess-all_cronjob.yaml
+      - reprocess-interactions_cronjob.yaml
+      - reprocess-model-issues_cronjob.yaml
+      - reprocess-model-suggestions_cronjob.yaml
+      - reprocess-user-intelligence_cronjob.yaml
+      - reset-interactions_cronjob.yaml
+      - reset-model-suggestion_cronjob.yaml
+      - reset-user-intelligence_cronjob.yaml
+      - spawn-enrich-interaction-null-full-action_cronjob.yaml
+    set:
+      reprocessing.all.enabled: true
+      reprocessing.interactions.enabled: true
+      reprocessing.modelIssues.enabled: true
+      reprocessing.modelSuggestions.enabled: true
+      reprocessing.userIntelligence.enabled: true
+      reprocessing.spawnEnrichInteractionNullFullAction.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.metadata.labels["app.kubernetes.io/instance"]
+          value: nebuly
+      - equal:
+          path: spec.jobTemplate.metadata.labels["platform.nebuly.com/processing-stage"]
+          value: primary

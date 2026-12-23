@@ -22,7 +22,7 @@ tests:
           value: nebuly
       - equal:
           path: metadata.annotations["argocd.argoproj.io/sync-wave"]
-          value: "3"
+          value: "4"
       - equal:
           path: spec.selector.matchLabels["app.kubernetes.io/component"]
           value: nebuly-backend-scheduler

@@ -200,6 +200,98 @@ authService:
 </details>
 
 
+## Upgrades
+
+Each new version can migrate the databases. The workloads that use them, the backend scheduler
+and the processing, must not run while the migrations run. With `preUpgrade.enabled` (the
+default), the chart stops them for the migrations and starts them again afterwards. How it works
+depends on the tool that applies the chart.
+
+With `preUpgrade.enabled: false`, the migrations run in the `migrations` init containers of the
+ingestion worker and backend pods while the rest of the platform keeps running. Use it only if
+you stop the backend scheduler and the processing yourself, or if you apply the chart with
+`helm template` and `kubectl apply`, which would run the hook Job as a plain Job.
+
+### Helm and Flux
+
+When an upgrade changes the ingestion worker or backend image, the chart adds `pre-upgrade`
+hooks that run before the new version is applied:
+
+1. `<release-name>-stop-workloads` deletes the backend scheduler, the ingestion worker and the
+   processing: the full-processing Deployment, or the process-all CronJob. It then kills every
+   processing run in progress: process-all, reprocess and reset Jobs, including those started by
+   hand with `kubectl create job --from=cronjob/...` or from the platform. It waits until their
+   pods are gone. Finished runs are kept.
+2. `<release-name>-worker-migrations` runs the ingestion worker migrations.
+3. `<release-name>-backend-migrations` runs the backend migrations, some of which read the
+   ingestion worker tables.
+
+The upgrade then creates the stopped workloads again, with the new version. Killed reprocess and
+reset runs are not started again: start them again after the upgrade. Events keep being
+collected while the ingestion worker is stopped, and are processed once it is back.
+
+The chart compares the images with the running ones, so upgrades that do not change them do not
+stop anything. To run the hooks on every upgrade, set `preUpgrade.onlyWhenImagesChange: false`.
+
+The models sync (`aiModels.sync`) does not delay the upgrade: a `pre-upgrade` hook starts it
+before the other hooks, without waiting for it, so it downloads the new model versions while the
+migrations run. The processing pods wait for the models: their `pre-start-models` init container
+fails, and restarts, until the sync is done. The upgrade, with `--wait`, waits for them up to its
+timeout.
+
+Helm waits for each hook up to the upgrade timeout, and the migrations can take several minutes
+on large databases. Pass a `--timeout` long enough for them:
+
+```bash
+helm upgrade <release-name> oci://ghcr.io/nebuly-ai/helm-charts/nebuly-platform \
+  -n <namespace> -f values.yaml --timeout 60m
+```
+
+With Flux, set `spec.timeout` (or `spec.upgrade.timeout`) in the `HelmRelease`: the Flux default
+is 5 minutes.
+
+```yaml
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+spec:
+  timeout: 60m
+  values:
+    preUpgrade:
+      enabled: true
+```
+
+If a migration fails, the upgrade fails and the stopped workloads stay stopped, so that nothing
+runs on a partly migrated database. Check the logs of the failed Job, fix the cause and run the
+upgrade again: the migrations continue from where they stopped. Do not roll back: the previous
+version may not work with the migrated databases. So do not pass `--atomic`
+(`--rollback-on-failure` in Helm 4), and with Flux keep `spec.upgrade.remediation.retries` at
+`0`, the default.
+
+### ArgoCD
+
+ArgoCD renders the chart with `helm template`, so the chart cannot compare the images with the
+running ones. Instead, every sync:
+
+1. Runs `<release-name>-stop-workloads` as a `Sync` hook in wave 0. It deletes the backend
+   scheduler and the processing (the full-processing Deployment, or the process-all CronJob),
+   kills every processing run in progress (process-all, reprocess and reset Jobs), and waits
+   until their pods are gone. Killed reprocess and reset runs are not started again: start them
+   again after the sync.
+2. Applies the ingestion worker in wave 1. When its image changes, its old pods stop first and
+   the `migrations` init container of the new pod runs the migrations.
+3. Applies the full-processing Deployment in wave 2 and the backend in wave 3, whose `migrations`
+   init container runs the backend migrations.
+4. Applies the backend scheduler and the process-all CronJob in wave 4.
+
+ArgoCD waits for each wave to be ready before the next one, so the scheduler and the processing
+only start once the migrations are done. Every sync restarts them, even when the images do not
+change.
+
+With `aiModels.sync.enabled`, a `PreSync` hook first starts the models sync, without waiting for
+it, so it downloads the new model versions while the waves are applied. The full-processing pods
+wait for the models, so wave 2 can wait for the sync. Every sync starts the models sync again,
+and replaces one still running.
+
 ## Uninstalling the Chart
 
 To uninstall/delete the `my-release` deployment:
@@ -209,6 +301,14 @@ helm uninstall my-release
 ```
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
+
+The resources of the pre-upgrade hook and of the models sync hooks are not part of the release and
+can stay, including the `<release>-models-sync-credentials` Secret. Remove them with:
+
+```bash
+kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret \
+  -l 'app.kubernetes.io/instance=my-release,app.kubernetes.io/component in (nebuly-pre-upgrade,models-sync)'
+```
 
 
 {{ template "chart.valuesSection" . }}

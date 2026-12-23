@@ -14,7 +14,8 @@ templates:
   - ch-backup_cronjob.yaml
   - ch-backup_restore_cronjob.yaml
   - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
-  - models-sync_job.yaml
+  - models-sync_cronjob.yaml
+  - models-sync_launcher.yaml
   - post-upgrade_refresh-ro-tables.yaml
 tests:
   - it: sets no job settings by default
@@ -84,9 +85,25 @@ tests:
       - equal:
           path: spec.ttlSecondsAfterFinished
           value: 3600
+    documentSelector:
+      path: kind
+      value: Job
+      matchMany: true
     templates:
-      - models-sync_job.yaml
+      - models-sync_launcher.yaml
       - post-upgrade_refresh-ro-tables.yaml
+
+  - it: applies the jobDefaults TTL to the models sync Jobs
+    template: models-sync_cronjob.yaml
+    set:
+      jobDefaults.ttlSecondsAfterFinished: 3600
+      aiModels.sync.enabled: true
+      aiModels.sync.source.clientId: id
+      aiModels.sync.source.clientSecret: secret
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.ttlSecondsAfterFinished
+          value: 3600
 
   - it: lets a CronJob override jobDefaults, keeping 0 as a value
     set:

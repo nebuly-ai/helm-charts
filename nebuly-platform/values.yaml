@@ -673,7 +673,10 @@ aiModels:
   # -- Settings for the Sync Job that pulls AI models from Nebuly's private registry
   # and makes them available in your platform's registry. The Job checks if the
   # specified model versions are available in your private registry. If not, it pulls
-  # them from Nebuly's registry and pushes them to your registry.
+  # them from Nebuly's registry and pushes them to your registry. At the start of each install
+  # and upgrade, a hook starts the Job from the `<release>-models-sync` CronJob (a hook too,
+  # suspended, never scheduled) without waiting for it, so it runs while the migrations do and
+  # its time does not add to the upgrade. Check it with `kubectl get job <release>-models-sync`.
   # @default -- -
   sync:
     # -- Enable or disable the Sync Job. Default is false for compatibility reasons.
@@ -1669,6 +1672,60 @@ ingestion:
         cpu: 50m
       limits:
         memory: 512Mi
+
+# -- Settings of the hook Jobs that run kubectl: the pre-upgrade hook that stops the workloads, and
+# the hook that starts the models sync.
+kubectl:
+  # -- Image with kubectl.
+  image:
+    repository: registry.k8s.io/kubectl
+    tag: v1.36.8
+    pullPolicy: IfNotPresent
+  # -- Pod security context. The kubectl image runs as root unless a user is set.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+  # -- Container security context.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  # -- Container resources.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# -- Pre-upgrade hook settings. See the Upgrades section of the README.
+preUpgrade:
+  # -- If true, stop the workloads that use the databases while the migrations of an upgrade run.
+  # With Helm and Flux, an upgrade that changes the ingestion worker or backend image first deletes
+  # the backend scheduler, the ingestion worker, the processing (the full-processing Deployment or
+  # the process-all CronJob) and every processing run in progress (process-all, reprocess and reset
+  # Jobs). It then runs the ingestion worker and backend migrations as Jobs, and the upgrade creates
+  # the workloads again. The upgrade waits for the migrations: give it a timeout long enough for
+  # them. With ArgoCD, every sync deletes the backend scheduler, the processing and the processing
+  # runs first, and creates them again once the ingestion worker and the backend, which run the
+  # migrations, are ready. If false, the migrations run in the init containers while the rest of
+  # the platform keeps running.
+  enabled: true
+  # -- If true, upgrades with Helm and Flux that do not change the ingestion worker and backend
+  # images do not stop anything. Not used by ArgoCD.
+  onlyWhenImagesChange: true
+  # -- Seconds each migration Job, and each of the two steps of the Job that stops the workloads, can
+  # run before it fails, which fails the upgrade.
+  activeDeadlineSeconds: 3600
+  workerMigrations:
+    # -- Resources of the ingestion worker migrations Job. When empty, `ingestionWorker.resources`.
+    resources: { }
+  backendMigrations:
+    # -- Resources of the backend migrations Job. When empty, `backend.resources`.
+    resources: { }
 
 # -- Post-upgrade hooks settings.
 postUpgrade:
