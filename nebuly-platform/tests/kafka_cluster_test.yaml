@@ -92,6 +92,41 @@ tests:
       - exists:
           path: spec.entityOperator.topicOperator
 
+  - it: restricts the listener to the Kafka clients when network policies are on
+    template: kafka-cluster_main.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.trustedPeers:
+        - podSelector:
+            matchLabels: {app: vpn}
+      networkPolicy.kafkaPeers:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kafka-tools
+    asserts:
+      - equal:
+          path: spec.kafka.listeners[0].networkPolicyPeers
+          value:
+            - podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: nebuly-platform
+                  app.kubernetes.io/instance: nebuly
+                  app.kubernetes.io/part-of: nebuly-platform
+                matchExpressions:
+                  - key: app.kubernetes.io/component
+                    operator: In
+                    values:
+                      - nebuly-event-ingestion
+                      - nebuly-ingestion-worker
+                      - nebuly-processing-jobs
+                      - nebuly-full-processing
+                      - nebuly-monitoring
+            - podSelector:
+                matchLabels: {app: vpn}
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kafka-tools
+
   - it: renders rack and config from values
     template: kafka-cluster_main.yaml
     set:

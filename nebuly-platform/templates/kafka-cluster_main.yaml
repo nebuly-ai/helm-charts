@@ -33,6 +33,10 @@ spec:
         tls: true
         authentication:
           type: scram-sha-512
+        {{- if .Values.networkPolicy.enabled }}
+        networkPolicyPeers:
+          {{- include "networkPolicy.kafkaPeers" . | nindent 10 }}
+        {{- end }}
     authorization:
       type: simple
     rack:

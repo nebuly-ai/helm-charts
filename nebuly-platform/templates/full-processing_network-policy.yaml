@@ -1,0 +1,4 @@
+{{- if and .Values.networkPolicy.enabled .Values.fullProcessing.enabled }}
+{{- /* Nothing calls this component: only the common rules and networkPolicy.extraIngress apply. */}}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "fullProcessing.fullname" .) "key" "fullProcessing" "selectorLabels" (include "fullProcessing.selectorLabels" .)) }}
+{{- end }}

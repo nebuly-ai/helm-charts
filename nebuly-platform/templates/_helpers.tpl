@@ -277,9 +277,18 @@ platform.nebuly.com/processing-stage: primary
 *********************************************************************
 */}}
 {{- define "jobProcessAll.labels" -}}
-{{ include "nebuly-platform.selectorLabels" . }}
+{{ include "processingJob.labels" . }}
 {{ include "primaryProcessing.commonLabels" . }}
-app.kubernetes.io/component: nebuly-ingestion-worker
+{{- end }}
+
+{{- define "processingJob.labels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+app.kubernetes.io/component: nebuly-processing-jobs
+{{- end }}
+
+{{- define "clickhouseCleanup.labels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+app.kubernetes.io/component: nebuly-clickhouse-cleanup
 {{- end }}
 
 {{- define "jobProcessAll.fullname" -}}
@@ -292,6 +301,11 @@ app.kubernetes.io/component: nebuly-ingestion-worker
 * Models Sync Job
 *********************************************************************
 */}}
+{{- define "monitoring.labels" -}}
+{{- include "nebuly-platform.selectorLabels" . }}
+app.kubernetes.io/component: nebuly-monitoring
+{{- end }}
+
 {{- define "modelsSync.labels" -}}
 {{- include "nebuly-platform.selectorLabels" . }}
 app.kubernetes.io/component: models-sync

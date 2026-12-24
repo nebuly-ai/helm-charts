@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.115.1](https://img.shields.io/badge/Version-1.115.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.116.0](https://img.shields.io/badge/Version-1.116.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -194,6 +194,135 @@ authService:
             pathType: Prefix
 ```
 </details>
+
+## Network policies
+
+Set `networkPolicy.enabled: true` to create Kubernetes NetworkPolicies that only let the
+platform pods receive traffic on the paths below. Your cluster needs a CNI that enforces
+NetworkPolicies, for example Calico, Cilium or Azure Network Policy Manager. Outgoing traffic
+is restricted only with `networkPolicy.egress.enabled` (see [Outgoing traffic](#outgoing-traffic)).
+
+| Pods | Accept traffic from |
+|------|---------------------|
+| Backend | The ingress controller, ingestion worker, processing jobs, full processing, MCP server, Slack bot, monitoring job and remote access. |
+| Auth service | The ingress controller, backend, scheduler, event ingestion, ingestion worker, processing jobs, full processing, MCP server, Slack bot and remote access. |
+| Frontend | The ingress controller and remote access. |
+| Frontend v2, event ingestion, MCP server, Slack bot | The ingress controller. |
+| Remote access | The backend. |
+| Backend scheduler, ingestion worker, full processing, Alloy, all job pods | Nothing. |
+| Redis | The backend and the backend scheduler. |
+| ClickHouse | The backend, scheduler, cleanup job, upgrade migrations and remote access (ports 8123 and 9000), the backup jobs (also 7171), the ClickHouse operator and the other ClickHouse replicas. |
+| ClickHouse Keeper | ClickHouse and the operator (port 2181), and the other Keeper replicas. |
+| Kafka (in-cluster) | Event ingestion, ingestion worker, processing jobs, full processing and monitoring job, through the Strimzi `networkPolicyPeers` of the listener. Strimzi creates the policies. |
+
+Every other pod of the release is selected by a default-deny policy. Pods of other releases
+and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are
+not covered: use `collector.networkPolicy` and `loki.networkPolicy`.
+
+Configure `networkPolicy.ingressController` before enabling policies if you use Ingress.
+The controller reaches a component only when a chart Ingress routes to it. Empty selectors grant
+no controller access. A pod selector alone matches only the release namespace. With MCP enabled,
+the frontend Ingress also routes OAuth discovery requests to auth and MCP. NetworkPolicies allow
+the controller to reach their HTTP ports, not individual paths.
+
+Example for Envoy and ingress-nginx in the same namespace, with Prometheus scraping and a VPN:
+
+```yaml
+networkPolicy:
+  enabled: true
+  ingressController:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: ingress-nginx
+    podSelector:
+      matchExpressions:
+        - key: app.kubernetes.io/name
+          operator: In
+          values: [envoy, ingress-nginx]
+  monitoring:
+    enabled: true
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: prometheus
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus
+  trustedPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: vpn
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: vpn-router
+```
+
+`networkPolicy.trustedPeers` can reach every port of the platform pods, Redis, ClickHouse and
+Kafka included. Use it only for sources you trust with that access, for example the VPN of your
+administrators. A VPN that keeps the client addresses needs an `ipBlock` peer instead.
+
+Use `networkPolicy.extraIngress.<component>` for other callers, for example applications that
+send events to the event ingestion from inside the cluster, and `networkPolicy.kafkaPeers` for
+other Kafka clients.
+
+Some network policy engines, such as Azure Network Policy Manager, have no audit mode: a policy
+blocks traffic as soon as it is applied. Check the traffic of your installation (for example
+callers you added outside the chart) before turning the policies on. Health probes come from the
+kubelet on the node, which Calico and Azure Network Policy Manager always allow. With some
+Cilium setups you may need to allow the host explicitly.
+
+### Outgoing traffic
+
+With `networkPolicy.egress.enabled: true` as well, the platform pods can only connect to DNS
+(port 53), to the components that accept them in the table above, to the OpenTelemetry collector
+and Loki when they use them, and to the external destinations you configure.
+
+NetworkPolicies cannot match host names, so the chart cannot derive the rules for your databases,
+model provider, storage and telemetry. `networkPolicy.egress.external` holds them, and is added to
+every component except Redis, ClickHouse Keeper, the ClickHouse backup jobs and the MCP server
+(unless its Sentry is on), which need nothing outside the release.
+
+`external` is empty by default, and the chart fails to render when egress is enabled without it or
+`networkPolicy.egress.externalByComponent`, which replaces it for the components that need
+different destinations:
+
+```yaml
+networkPolicy:
+  enabled: true
+  egress:
+    enabled: true
+    external:
+      # PostgreSQL
+      - to:
+          - ipBlock:
+              cidr: 10.0.10.4/32
+        ports:
+          - protocol: TCP
+            port: 5432
+      # Public HTTPS services, without the private and link-local ranges
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+        ports:
+          - protocol: TCP
+            port: 443
+    externalByComponent:
+      frontend: []
+```
+
+Also allow, where you use them:
+
+- the Kubernetes API server, for the backend, Alloy, the models sync and the upgrade hooks (`preUpgrade`)
+- the instance metadata endpoint of your cloud (`169.254.169.254`), if the pods get their credentials from it
+- an external Kafka, usually on port 9092 or 9093
+- PostgreSQL and the backup storage, for ClickHouse
+
+With engines that match pod addresses with IP ranges, such as Calico, a range that contains the pod
+network also allows the other pods of the cluster.
+
+The models sync and the upgrade hooks run before an upgrade applies its policies, so they use the
+destinations of the previous release. If they need a new one, for example another model registry,
+allow it in an upgrade of its own first.
 
 ## Upgrades
 
@@ -842,6 +971,22 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | monitoring.schedule | string | `"0 22 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
 | monitoring.timezone | string | `""` | The timezone of the CronJob. If not provided, the default timezone of the Kubernetes cluster will be used. |
 | namespaceOverride | string | `""` | Override the namespace. |
+| networkPolicy | object | - | Kubernetes NetworkPolicies that restrict the traffic of the platform pods to the known paths. They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or Azure Network Policy Manager). See the "Network policies" section of the README before turning them on. |
+| networkPolicy.egress | object | - | Restriction of the outgoing traffic of the platform pods. Needs `networkPolicy.enabled`. |
+| networkPolicy.egress.enabled | bool | `false` | If True, every pod of the chart can only open connections to DNS, to the platform components it uses and to the external destinations below. |
+| networkPolicy.egress.external | list | `[]` | [NetworkPolicyEgressRules](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) for the destinations outside the release (databases, external Kafka, model provider, storage, telemetry, Kubernetes API), added to the components that need them. Required when egress is enabled, unless `networkPolicy.egress.externalByComponent` is set. |
+| networkPolicy.egress.externalByComponent | object | `{}` | External egress rules of a component, used instead of `networkPolicy.egress.external`. Same keys as `networkPolicy.extraIngress`. |
+| networkPolicy.enabled | bool | `false` | If True, create the NetworkPolicies. Every pod of the chart then only accepts the traffic listed in the README. Pods of other releases and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are not covered: use the `networkPolicy` values of their subcharts (`collector.networkPolicy`, `loki.networkPolicy`). |
+| networkPolicy.extraIngress | object | `{}` | Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)) added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`, `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`, `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`, `processingJobs`, `clickhouseCleanup`, `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`. For Kafka, use `networkPolicy.kafkaPeers`. |
+| networkPolicy.ingressController | object | - | Pods allowed to reach the components exposed through an Ingress (frontend, backend, auth service, event ingestion, MCP server, Slack bot), on their HTTP port only. Empty selectors grant no controller access. Configure at least one selector for Ingress traffic. A pod selector alone matches only pods in the release namespace. |
+| networkPolicy.ingressController.namespaceSelector | object | `{}` | Namespace selector of the ingress controller pods, for example `{matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}`. |
+| networkPolicy.ingressController.podSelector | object | `{}` | Pod selector of the ingress controller pods, for example `{matchLabels: {app.kubernetes.io/name: ingress-nginx}}`. |
+| networkPolicy.kafkaPeers | list | `[]` | Extra [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) allowed to reach the in-cluster Kafka brokers, on top of the platform pods that use Kafka. Strimzi creates the Kafka NetworkPolicies from this list. |
+| networkPolicy.monitoring | object | - | Access of a metrics scraper (for example Prometheus) to every port of the platform pods. |
+| networkPolicy.monitoring.enabled | bool | `false` | If True, allow the pods selected below to reach every port of the platform pods, ClickHouse and ClickHouse Keeper included. |
+| networkPolicy.monitoring.namespaceSelector | object | `{}` | Namespace selector of the scraper pods, for example `{matchLabels: {kubernetes.io/metadata.name: prometheus}}`. Empty means the release namespace. |
+| networkPolicy.monitoring.podSelector | object | `{}` | Pod selector of the scraper pods, for example `{matchLabels: {app.kubernetes.io/name: prometheus}}`. Empty means every pod of the selected namespaces, which often run more than the scraper (for example Grafana). |
+| networkPolicy.trustedPeers | list | `[]` | [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) allowed to reach every port of the platform pods, the data stores and Kafka included. For example, the router pods of a VPN used by the administrators. |
 | openAi | object | - | Optional configuration for the OpenAI integration. If enabled, the specified models on the OpenAI resource will be used to process the collected data. Both OpenAI and Azure OpenAI are supported. |
 | openAi.apiKey | string | `""` | The primary API Key of the OpenAI resource, used for authentication. To be provided only when not using an existing secret (see openAi.existingSecret value below). |
 | openAi.apiVersion | string | `"2025-03-01-preview"` | The version of the APIs to use. Used only for Azure OpenAI. |
