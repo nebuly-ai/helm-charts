@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.115.2
+## v1.116.0
 
 ### Features
 * New opt-in `networkPolicy.enabled` restricts ingress to platform pods: each component only accepts its known callers. Configure `networkPolicy.ingressController` for Ingress traffic, including MCP discovery through the frontend. Empty selectors grant no controller access. Use `networkPolicy.monitoring` for scraping, `networkPolicy.trustedPeers` for sources that need every pod (for example a VPN), `networkPolicy.extraIngress` for additional callers and `networkPolicy.kafkaPeers` for additional in-cluster Kafka clients. See the "Network policies" section of the README.
