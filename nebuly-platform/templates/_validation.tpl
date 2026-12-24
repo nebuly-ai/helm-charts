@@ -13,6 +13,7 @@
 {{- $messages = append $messages (include "chart.validateValues.backend.multiTenancy" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.scheduler.replicaCount" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.backend.commonAlembicTable" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.backend.langfuseTrustedHosts" .) -}}
 {{/* Full Processing */}}
 {{- $messages = append $messages (include "chart.validateValues.fullProcessing.replicaCount" .) -}}
 {{/* Auth Service */}}
@@ -478,6 +479,20 @@ values: backend.settings.multiTenancyMode
 {{- if or (empty $table) (eq $table $backendTable) (eq $table $workerTable) -}}
 values: backend.settings.commonAlembicTable
   `commonAlembicTable` is required and must differ from the backend and ingestion worker alembic tables ({{ $backendTable }}, {{ $workerTable }})
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.backend.langfuseTrustedHosts" -}}
+{{- $invalid := list -}}
+{{- range $host := .Values.backend.settings.langfuseTrustedHosts -}}
+{{- /* A slash means a URL, and a single colon a port: IPv6 addresses have more. */ -}}
+{{- if or (contains "/" $host) (regexMatch "^[^:]*:[^:]*$" $host) -}}
+{{- $invalid = append $invalid $host -}}
+{{- end -}}
+{{- end -}}
+{{- if $invalid -}}
+values: backend.settings.langfuseTrustedHosts
+  `langfuseTrustedHosts` must contain host names only, without scheme, port or path: {{ join ", " $invalid }}
 {{- end -}}
 {{- end -}}
 
