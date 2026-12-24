@@ -85,7 +85,8 @@ networkPolicy:
   # -- Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec))
   # added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`,
   # `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`,
-  # `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`.
+  # `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`,
+  # `processingJobs`, `clickhouseCleanup`, `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`.
   # For Kafka, use `networkPolicy.kafkaPeers`.
   extraIngress: { }
   # -- Extra [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)
@@ -100,15 +101,11 @@ networkPolicy:
     enabled: false
     # -- [NetworkPolicyEgressRules](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)
     # for the destinations outside the release (databases, external Kafka, model provider, storage,
-    # telemetry, Kubernetes API), added to the components that need them. The default allows every
-    # IPv4 address: replace it with your own ranges.
-    external:
-      - to:
-          - ipBlock:
-              cidr: 0.0.0.0/0
+    # telemetry, Kubernetes API), added to the components that need them. Required when egress is
+    # enabled, unless `networkPolicy.egress.externalByComponent` is set.
+    external: [ ]
     # -- External egress rules of a component, used instead of `networkPolicy.egress.external`. Same keys as
-    # `networkPolicy.extraIngress`, plus the jobs: `processingJobs`, `clickhouseCleanup`,
-    # `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`.
+    # `networkPolicy.extraIngress`.
     externalByComponent: { }
 
 backend:

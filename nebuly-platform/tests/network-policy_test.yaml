@@ -626,15 +626,41 @@ tests:
       - notExists:
           path: spec.egress
 
-  - it: renders no job policies without egress
+  - it: applies the ingress rules to the job pods without egress
     template: jobs_network-policy.yaml
-    values:
-      - ../ci/network-policy-values.yaml
     set:
-      networkPolicy.egress.enabled: false
+      networkPolicy.enabled: true
+      networkPolicy.monitoring:
+        enabled: true
+        podSelector:
+          matchLabels: {app: prometheus}
+      networkPolicy.trustedPeers:
+        - podSelector:
+            matchLabels: {app: vpn}
+      networkPolicy.extraIngress:
+        processingJobs:
+          - from:
+              - podSelector:
+                  matchLabels: {app: debug}
+    documentSelector:
+      path: metadata.name
+      value: nebuly-processing-jobs
     asserts:
-      - hasDocuments:
-          count: 0
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels: {app: prometheus}
+            - from:
+                - podSelector:
+                    matchLabels: {app: vpn}
+            - from:
+                - podSelector:
+                    matchLabels: {app: debug}
 
   - it: denies all outgoing traffic of the release pods
     template: network-policy_default-deny.yaml
@@ -669,6 +695,10 @@ tests:
     set:
       networkPolicy.enabled: true
       networkPolicy.egress.enabled: true
+      networkPolicy.egress.external:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.0/24
       networkPolicy.ingressController.podSelector.matchLabels: {app: proxy}
       clickhouse.enabled: true
       kafka.external: false
@@ -724,7 +754,7 @@ tests:
           content:
             to:
               - ipBlock:
-                  cidr: 0.0.0.0/0
+                  cidr: 198.51.100.0/24
       - notContains:
           path: spec.egress
           content:
@@ -799,6 +829,10 @@ tests:
     set:
       networkPolicy.enabled: true
       networkPolicy.egress.enabled: true
+      networkPolicy.egress.external:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.0/24
       networkPolicy.egress.externalByComponent:
         frontend: &rules
           - to:
@@ -817,13 +851,17 @@ tests:
           content:
             to:
               - ipBlock:
-                  cidr: 0.0.0.0/0
+                  cidr: 198.51.100.0/24
 
   - it: gives the MCP server external access only for Sentry
     template: mcp-server_network-policy.yaml
     set:
       networkPolicy.enabled: true
       networkPolicy.egress.enabled: true
+      networkPolicy.egress.external:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.0/24
       mcpServer.enabled: true
       mcpServer.sentry.enabled: true
     asserts:
@@ -832,13 +870,17 @@ tests:
           content:
             to:
               - ipBlock:
-                  cidr: 0.0.0.0/0
+                  cidr: 198.51.100.0/24
 
   - it: keeps the MCP server inside the cluster without Sentry
     template: mcp-server_network-policy.yaml
     set:
       networkPolicy.enabled: true
       networkPolicy.egress.enabled: true
+      networkPolicy.egress.external:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.0/24
       mcpServer.enabled: true
       mcpServer.sentry.enabled: false
     asserts:
@@ -847,7 +889,7 @@ tests:
           content:
             to:
               - ipBlock:
-                  cidr: 0.0.0.0/0
+                  cidr: 198.51.100.0/24
 
   - it: allows ClickHouse to reach its replicas and Keeper
     template: ch_network-policy.yaml
@@ -909,7 +951,7 @@ tests:
               - protocol: TCP
                 port: 9000
 
-  - it: renders only the policies of the jobs that are on
+  - it: always renders the policies of the hooks, which run before the release is applied
     template: jobs_network-policy.yaml
     set:
       networkPolicy.enabled: true
@@ -920,7 +962,16 @@ tests:
       preUpgrade.enabled: false
     asserts:
       - hasDocuments:
-          count: 1
+          count: 3
       - equal:
           path: metadata.name
           value: nebuly-processing-jobs
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: nebuly-models-sync
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: nebuly-pre-upgrade
+        documentIndex: 2

@@ -143,6 +143,10 @@ values: auth.postgresServer
 values: networkPolicy.egress.enabled
   `egress.enabled` requires `networkPolicy.enabled` to be true
 {{- end -}}
+{{- if and .Values.networkPolicy.egress.enabled (not .Values.networkPolicy.egress.external) (not .Values.networkPolicy.egress.externalByComponent) }}
+values: networkPolicy.egress.external
+  `egress.enabled` requires the allowed external destinations in `egress.external` or `egress.externalByComponent`
+{{- end -}}
 {{- end -}}
 
 {{/* An unknown key would be ignored. Params: path, rules, root. */}}

@@ -653,8 +653,18 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: "networkPolicy.egress.enabled\n  `egress.enabled` requires `networkPolicy.enabled` to be true"}
 
-  - it: accepts egress policies with network policies
+  - it: rejects egress policies without external destinations
     set: {networkPolicy.enabled: true, networkPolicy.egress.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "networkPolicy.egress.external\n  `egress.enabled` requires the allowed external destinations"}
+
+  - it: accepts egress policies with external destinations
+    set: {networkPolicy.enabled: true, networkPolicy.egress: {enabled: true, external: [{to: [{ipBlock: {cidr: 192.0.2.0/24}}]}]}}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts egress policies with external destinations by component
+    set: {networkPolicy.enabled: true, networkPolicy.egress: {enabled: true, externalByComponent: {frontend: []}}}
     asserts:
       - notFailedTemplate: {}
 

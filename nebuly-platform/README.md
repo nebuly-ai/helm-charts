@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.115.1](https://img.shields.io/badge/Version-1.115.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.115.2](https://img.shields.io/badge/Version-1.115.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -281,10 +281,9 @@ model provider, storage and telemetry. `networkPolicy.egress.external` holds the
 every component except Redis, ClickHouse Keeper, the ClickHouse backup jobs and the MCP server
 (unless its Sentry is on), which need nothing outside the release.
 
-**The default allows every IPv4 address.** With engines that match pod addresses with IP ranges,
-such as Calico, this includes the other pods of the cluster. To restrict these components, replace it
-with your own ranges, and use `networkPolicy.egress.externalByComponent` for the components that
-need different ones:
+`external` is empty by default, and the chart fails to render when egress is enabled without it or
+`networkPolicy.egress.externalByComponent`, which replaces it for the components that need
+different destinations:
 
 ```yaml
 networkPolicy:
@@ -311,12 +310,19 @@ networkPolicy:
       frontend: []
 ```
 
-When you replace the default, also allow, where you use them:
+Also allow, where you use them:
 
 - the Kubernetes API server, for the backend, Alloy, the models sync and the upgrade hooks (`preUpgrade`)
 - the instance metadata endpoint of your cloud (`169.254.169.254`), if the pods get their credentials from it
 - an external Kafka, usually on port 9092 or 9093
 - PostgreSQL and the backup storage, for ClickHouse
+
+With engines that match pod addresses with IP ranges, such as Calico, a range that contains the pod
+network also allows the other pods of the cluster.
+
+The models sync and the upgrade hooks run before an upgrade applies its policies, so they use the
+destinations of the previous release. If they need a new one, for example another model registry,
+allow it in an upgrade of its own first.
 
 ## Upgrades
 
@@ -968,10 +974,10 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | networkPolicy | object | - | Kubernetes NetworkPolicies that restrict the traffic of the platform pods to the known paths. They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or Azure Network Policy Manager). See the "Network policies" section of the README before turning them on. |
 | networkPolicy.egress | object | - | Restriction of the outgoing traffic of the platform pods. Needs `networkPolicy.enabled`. |
 | networkPolicy.egress.enabled | bool | `false` | If True, every pod of the chart can only open connections to DNS, to the platform components it uses and to the external destinations below. |
-| networkPolicy.egress.external | list | `[{"to":[{"ipBlock":{"cidr":"0.0.0.0/0"}}]}]` | [NetworkPolicyEgressRules](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) for the destinations outside the release (databases, external Kafka, model provider, storage, telemetry, Kubernetes API), added to the components that need them. The default allows every IPv4 address: replace it with your own ranges. |
-| networkPolicy.egress.externalByComponent | object | `{}` | External egress rules of a component, used instead of `networkPolicy.egress.external`. Same keys as `networkPolicy.extraIngress`, plus the jobs: `processingJobs`, `clickhouseCleanup`, `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`. |
+| networkPolicy.egress.external | list | `[]` | [NetworkPolicyEgressRules](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec) for the destinations outside the release (databases, external Kafka, model provider, storage, telemetry, Kubernetes API), added to the components that need them. Required when egress is enabled, unless `networkPolicy.egress.externalByComponent` is set. |
+| networkPolicy.egress.externalByComponent | object | `{}` | External egress rules of a component, used instead of `networkPolicy.egress.external`. Same keys as `networkPolicy.extraIngress`. |
 | networkPolicy.enabled | bool | `false` | If True, create the NetworkPolicies. Every pod of the chart then only accepts the traffic listed in the README. Pods of other releases and other workloads in the namespace are not affected. The OpenTelemetry collector and Loki are not covered: use the `networkPolicy` values of their subcharts (`collector.networkPolicy`, `loki.networkPolicy`). |
-| networkPolicy.extraIngress | object | `{}` | Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)) added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`, `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`, `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`. For Kafka, use `networkPolicy.kafkaPeers`. |
+| networkPolicy.extraIngress | object | `{}` | Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)) added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`, `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`, `mcpServer`, `slackBot`, `remoteAccess`, `alloy`, `redis`, `clickhouse`, `clickhouseKeeper`, `processingJobs`, `clickhouseCleanup`, `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`. For Kafka, use `networkPolicy.kafkaPeers`. |
 | networkPolicy.ingressController | object | - | Pods allowed to reach the components exposed through an Ingress (frontend, backend, auth service, event ingestion, MCP server, Slack bot), on their HTTP port only. Empty selectors grant no controller access. Configure at least one selector for Ingress traffic. A pod selector alone matches only pods in the release namespace. |
 | networkPolicy.ingressController.namespaceSelector | object | `{}` | Namespace selector of the ingress controller pods, for example `{matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}`. |
 | networkPolicy.ingressController.podSelector | object | `{}` | Pod selector of the ingress controller pods, for example `{matchLabels: {app.kubernetes.io/name: ingress-nginx}}`. |

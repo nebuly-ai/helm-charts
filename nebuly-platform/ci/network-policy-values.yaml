@@ -84,6 +84,10 @@ networkPolicy:
           kubernetes.io/metadata.name: kafka-tools
   egress:
     enabled: true
+    external:
+      - to:
+          - ipBlock:
+              cidr: 192.0.2.0/24
     externalByComponent:
       frontend: []
       clickhouse:

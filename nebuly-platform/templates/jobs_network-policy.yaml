@@ -1,12 +1,15 @@
-{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.egress.enabled }}
-{{- /* Nothing calls the job pods: without egress rules, the default-deny policy is enough. */}}
+{{- if .Values.networkPolicy.enabled }}
+{{- /*
+The hooks (models sync, pre-upgrade) run before the policies of the release are applied: theirs are
+always created, so that they exist when an upgrade turns a hook on.
+*/}}
 {{- $jobs := list
   (dict "key" "processingJobs" "name" "processing-jobs" "enabled" true "labels" "processingJob.labels")
   (dict "key" "clickhouseCleanup" "name" "clickhouse-cleanup" "enabled" .Values.clickhouse.enabled "labels" "clickhouseCleanup.labels")
   (dict "key" "clickhouseBackups" "name" "clickhouse-backups" "enabled" (and .Values.clickhouse.enabled .Values.clickhouse.backups.enabled) "labels" "clickhouse.labels")
   (dict "key" "monitoring" "name" "monitoring" "enabled" .Values.monitoring.enabled "labels" "monitoring.labels")
-  (dict "key" "modelsSync" "name" "models-sync" "enabled" .Values.aiModels.sync.enabled "labels" "modelsSync.labels")
-  (dict "key" "preUpgrade" "name" "pre-upgrade" "enabled" .Values.preUpgrade.enabled "labels" "preUpgrade.labels")
+  (dict "key" "modelsSync" "name" "models-sync" "enabled" true "labels" "modelsSync.labels")
+  (dict "key" "preUpgrade" "name" "pre-upgrade" "enabled" true "labels" "preUpgrade.labels")
 }}
 {{- range $jobs }}
 {{- if .enabled }}

@@ -286,10 +286,9 @@ model provider, storage and telemetry. `networkPolicy.egress.external` holds the
 every component except Redis, ClickHouse Keeper, the ClickHouse backup jobs and the MCP server
 (unless its Sentry is on), which need nothing outside the release.
 
-**The default allows every IPv4 address.** With engines that match pod addresses with IP ranges,
-such as Calico, this includes the other pods of the cluster. To restrict these components, replace it
-with your own ranges, and use `networkPolicy.egress.externalByComponent` for the components that
-need different ones:
+`external` is empty by default, and the chart fails to render when egress is enabled without it or
+`networkPolicy.egress.externalByComponent`, which replaces it for the components that need
+different destinations:
 
 ```yaml
 networkPolicy:
@@ -316,12 +315,19 @@ networkPolicy:
       frontend: []
 ```
 
-When you replace the default, also allow, where you use them:
+Also allow, where you use them:
 
 - the Kubernetes API server, for the backend, Alloy, the models sync and the upgrade hooks (`preUpgrade`)
 - the instance metadata endpoint of your cloud (`169.254.169.254`), if the pods get their credentials from it
 - an external Kafka, usually on port 9092 or 9093
 - PostgreSQL and the backup storage, for ClickHouse
+
+With engines that match pod addresses with IP ranges, such as Calico, a range that contains the pod
+network also allows the other pods of the cluster.
+
+The models sync and the upgrade hooks run before an upgrade applies its policies, so they use the
+destinations of the previous release. If they need a new one, for example another model registry,
+allow it in an upgrade of its own first.
 
 
 ## Upgrades
