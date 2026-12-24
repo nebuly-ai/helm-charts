@@ -92,6 +92,12 @@ backend:
     # -- If true, enable the segments feature.
     enableSegments: false
 
+    # -- Hosts of self-hosted Langfuse instances that the Langfuse integration can use although they
+    # are on a private network or served over http, for example a Langfuse in the same cluster
+    # (`langfuse-web.langfuse.svc.cluster.local`). Exact host names, without scheme or port. They apply
+    # to every tenant. Not needed for a Langfuse served over https on a public host.
+    langfuseTrustedHosts: [ ]
+
     # -- ClickHouse only. If true, repartition interaction data stored in ClickHouse.
     interactionRepartitionEnabled: true
     # -- ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data.

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.115.1
+
+### Features
+* New value `backend.settings.langfuseTrustedHosts` (default empty): hosts of self-hosted Langfuse instances that the Langfuse integration can use although they are on a private network or served over http, for example a Langfuse in the same cluster.
+
 ## v1.115.0
 
 ### Breaking changes
