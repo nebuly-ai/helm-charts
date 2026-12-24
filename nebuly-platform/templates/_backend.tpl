@@ -55,6 +55,8 @@
   value: {{ .Values.backend.settings.enableAuditLogging | quote }}
 - name: ENABLE_SEGMENTS
   value: {{ .Values.backend.settings.enableSegments | quote }}
+- name: LANGFUSE_TRUSTED_HOSTS
+  value: {{ join "," .Values.backend.settings.langfuseTrustedHosts | quote }}
 # Interactions details access control
 - name: INTERACTIONS_DETAILS_ACCESS_CONTROL_ENABLED
   value: {{ .Values.interactionsAccessControl.enabled | quote }}

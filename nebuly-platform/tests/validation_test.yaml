@@ -101,6 +101,21 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: "values: backend.settings.commonAlembicTable"}
 
+  - it: accepts trusted Langfuse host names and addresses
+    set: {backend.settings.langfuseTrustedHosts: ["langfuse-web.langfuse.svc.cluster.local", "10.0.0.8", "fd00::8"]}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects a trusted Langfuse host with a scheme
+    set: {backend.settings.langfuseTrustedHosts: ["langfuse.example.com", "http://langfuse-web.langfuse"]}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.langfuseTrustedHosts"}
+
+  - it: rejects a trusted Langfuse host with a port
+    set: {backend.settings.langfuseTrustedHosts: ["langfuse-web.langfuse:3000"]}
+    asserts:
+      - failedTemplate: {errorPattern: "values: backend.settings.langfuseTrustedHosts"}
+
   - it: accepts a positive pre-upgrade deadline
     set: {preUpgrade.enabled: true, preUpgrade.activeDeadlineSeconds: 600}
     asserts:

@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.115.0](https://img.shields.io/badge/Version-1.115.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.115.1](https://img.shields.io/badge/Version-1.115.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -489,6 +489,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | backend.settings.interactionRepartitionCutoverEnabled | bool | `true` | ClickHouse only. If true, cut over reads and writes to the repartitioned ClickHouse interaction data. |
 | backend.settings.interactionRepartitionDiskHeadroomFactor | float | `1.3` | ClickHouse only. Free-disk headroom required while repartitioning interaction data, as a multiple of the data size. |
 | backend.settings.interactionRepartitionEnabled | bool | `true` | ClickHouse only. If true, repartition interaction data stored in ClickHouse. |
+| backend.settings.langfuseTrustedHosts | list | `[]` | Hosts of self-hosted Langfuse instances that the Langfuse integration can use although they are on a private network or served over http, for example a Langfuse in the same cluster (`langfuse-web.langfuse.svc.cluster.local`). Exact host names, without scheme or port. They apply to every tenant. Not needed for a Langfuse served over https on a public host. |
 | backend.settings.multiTenancyMode | string | `"dynamic_schema"` |  |
 | backend.settings.realTenant | string | `""` | The tenant used for the platform's internal operations. |
 | backend.settings.scriptProjectIds | list | `[]` | A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects. |

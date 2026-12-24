@@ -699,6 +699,24 @@ tests:
             name: COMMON_ALEMBIC_VERSION_TABLE
             value: alembic_common
 
+  - it: trusts no Langfuse host by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANGFUSE_TRUSTED_HOSTS
+            value: ""
+
+  - it: passes the trusted Langfuse hosts as a comma-separated list
+    set:
+      backend.settings.langfuseTrustedHosts: ["langfuse.example.com", "langfuse-web.langfuse.svc.cluster.local"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LANGFUSE_TRUSTED_HOSTS
+            value: langfuse.example.com,langfuse-web.langfuse.svc.cluster.local
+
   - it: sets the alembic table only when provided
     set:
       backend.settings.alembicTable: custom_alembic
