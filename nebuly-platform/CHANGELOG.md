@@ -1,11 +1,44 @@
 # Changelog
 
-## v1.114.4
+## v1.115.1
 
 ### Features
 * New opt-in `networkPolicy.enabled` restricts ingress to platform pods. Configure `networkPolicy.ingressController` for Ingress traffic, including MCP discovery through the frontend. Empty selectors grant no controller access. Use `networkPolicy.monitoring` for scraping, `networkPolicy.extraIngress` for additional callers and `networkPolicy.kafkaPeers` for additional in-cluster Kafka clients. Egress is unchanged. See the "Network policies" section of the README.
 * Even when policies are off, cleanup and processing pods now use `nebuly-clickhouse-cleanup` and `nebuly-processing-jobs` as their component labels so the backend and ingestion worker Services do not select them. Update any custom selectors for these jobs.
 * The monitoring CronJob, its Jobs and pods now carry the chart labels, with the `nebuly-monitoring` component.
+
+## v1.115.0
+
+### Breaking changes
+* Upgrades now stop the workloads that use the databases while the migrations run (new `preUpgrade` values, enabled by default). Before, the migrations ran in the init containers of the ingestion worker and the backend while the backend scheduler and the processing kept running on the tables being migrated. See the Upgrades section of the README.
+  * **Helm and Flux.** An upgrade that changes the ingestion worker or backend image runs `pre-upgrade` hooks:
+    * A Job deletes the backend scheduler, the ingestion worker and the processing (the full-processing Deployment or the process-all CronJob). It kills every processing run in progress: process-all, reprocess and reset Jobs, including those started with `kubectl create job --from` or from the platform.
+    * The ingestion worker migrations, then the backend migrations, run as Jobs.
+    * The upgrade creates the workloads again.
+    * The chart compares the images with the running ones (`lookup`), so other upgrades stop nothing (`preUpgrade.onlyWhenImagesChange`).
+  * **ArgoCD.** Every sync deletes the backend scheduler and the processing, and kills the processing runs, in a `Sync` hook in wave 0. They come back once the ingestion worker (wave 1) and the backend (wave 3), whose init containers run the migrations, are ready. full-processing moves to wave 2, and the backend scheduler and the process-all CronJob to wave 4.
+  * The workloads are stopped with `kubectl`, from the `registry.k8s.io/kubectl` image (`kubectl.image`).
+  * The reprocess and reset Jobs now carry the release labels (`app.kubernetes.io/instance`, `app.kubernetes.io/name`, `app.kubernetes.io/part-of`), so that the hook can find them.
+
+  Upgrade steps:
+  * Helm: the upgrade now waits for the migrations, which can take several minutes. Pass a longer `--timeout` (for example `--timeout 60m`), and do not pass `--atomic` (`--rollback-on-failure` in Helm 4).
+  * Flux: set `spec.timeout` in the `HelmRelease` (the Flux default is 5 minutes), and keep `spec.upgrade.remediation.retries` at `0`.
+  * If your cluster cannot pull from `registry.k8s.io`, mirror the image and set `kubectl.image.repository`.
+  * If a migration fails, the upgrade fails and the workloads stay stopped: fix the cause and run the upgrade again. Do not roll back.
+  * Reprocess and reset runs in progress are killed by migrating upgrades, and by every ArgoCD sync: start them again afterwards.
+  * To keep the previous behavior, set `preUpgrade.enabled: false`. Do so too if you render the chart with `helm template` and apply it with `kubectl`.
+* The models sync (`aiModels.sync.enabled`) now starts at the beginning of installs and upgrades, and they no longer wait for it, so it runs while the migrations do. Before, it ran after the release was applied, so the full-processing pods could not start until it was done. When the model versions changed, an upgrade with `--wait` (or Flux, which waits by default) could time out, and an ArgoCD sync could hang, because the sync only started once the processing was ready.
+  * The sync is now a suspended `<release>-models-sync` CronJob, never scheduled, rendered as a `pre-install`/`pre-upgrade` hook (ArgoCD `PreSync`) so that it holds the new model versions. A second hook, `<release>-models-sync-launcher`, starts a Job from it (`kubectl create job --from=cronjob/...`) without waiting for it, and replaces a sync still running from a previous upgrade.
+  * The source credentials Secret is now a hook too, renamed `<release>-models-sync-credentials`. The `<release>-model-registry` Secret is still applied with the release: on a fresh install the sync waits for it, and an upgrade that changes the target registry credentials syncs with the previous ones (run the sync again by hand, see below).
+  * ArgoCD: the previous `<release>-models-sync` Secret is no longer in the chart. Sync once with pruning, or delete it, otherwise the application stays OutOfSync.
+  * The processing pods wait for the models: their `pre-start-models` init container fails and restarts until the sync is done.
+  * A failed sync no longer fails the upgrade by itself, but the full-processing pods cannot start without the models. So an upgrade with `--wait` (or Flux) times out, and an ArgoCD sync waits at wave 2, until a sync succeeds. Check it with `kubectl get job <release>-models-sync` and its logs.
+  * Hooks are not deleted by `helm uninstall`: the CronJob and the credentials Secret stay. The README shows how to remove them.
+  * To run it again by hand: `kubectl delete job <release>-models-sync --ignore-not-found` then `kubectl create job <release>-models-sync --from=cronjob/<release>-models-sync`.
+  * Mirror the `kubectl` image too (see above) if your cluster cannot pull from `registry.k8s.io`.
+
+### Features
+* New values: `preUpgrade.enabled`, `preUpgrade.onlyWhenImagesChange`, `preUpgrade.activeDeadlineSeconds`, `preUpgrade.workerMigrations.resources` and `preUpgrade.backendMigrations.resources`, and `kubectl.image`, `kubectl.podSecurityContext`, `kubectl.securityContext` and `kubectl.resources` for the hook Jobs that run `kubectl`.
 
 ## v1.114.3
 

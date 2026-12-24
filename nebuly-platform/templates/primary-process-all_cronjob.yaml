@@ -8,6 +8,10 @@ metadata:
     {{- include "jobProcessAll.labels" . | nindent 4 }}
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
+    {{- if .Values.preUpgrade.enabled }}
+    # With the pre-upgrade hook, after the ingestion worker and backend migrations.
+    argocd.argoproj.io/sync-wave: '4'
+    {{- end }}
 spec:
   schedule: {{ .Values.primaryProcessing.schedule | quote }}
   {{- if .Values.primaryProcessing.timezone }}

@@ -101,6 +101,26 @@ tests:
     asserts:
       - failedTemplate: {errorPattern: "values: backend.settings.commonAlembicTable"}
 
+  - it: accepts a positive pre-upgrade deadline
+    set: {preUpgrade.enabled: true, preUpgrade.activeDeadlineSeconds: 600}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects a zero pre-upgrade deadline
+    set: {preUpgrade.enabled: true, preUpgrade.activeDeadlineSeconds: 0}
+    asserts:
+      - failedTemplate: {errorPattern: "values: preUpgrade.activeDeadlineSeconds"}
+
+  - it: rejects a non-numeric pre-upgrade deadline
+    set: {preUpgrade.enabled: true, preUpgrade.activeDeadlineSeconds: "1h"}
+    asserts:
+      - failedTemplate: {errorPattern: "values: preUpgrade.activeDeadlineSeconds"}
+
+  - it: ignores the pre-upgrade deadline when the hooks are disabled
+    set: {preUpgrade.enabled: false, preUpgrade.activeDeadlineSeconds: 0}
+    asserts:
+      - notFailedTemplate: {}
+
   - it: accepts 0 full-processing replicas
     set: {fullProcessing.replicaCount: 0}
     asserts:

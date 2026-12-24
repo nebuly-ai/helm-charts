@@ -46,6 +46,7 @@
 {{/* Bootstrap charts */}}
 {{- $messages = append $messages (include "chart.validateValues.bootstrap" .) -}}
 {{/* Jobs */}}
+{{- $messages = append $messages (include "chart.validateValues.preUpgrade.activeDeadlineSeconds" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "jobDefaults" "settings" .Values.jobDefaults)) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "primaryProcessing.cronJob" "settings" .Values.primaryProcessing.cronJob)) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "monitoring.cronJob" "settings" .Values.monitoring.cronJob)) -}}
@@ -460,6 +461,22 @@ values: backend.settings.commonAlembicTable
 {{- if gt (int .Values.backend.scheduler.replicaCount) 1 -}}
 values: backend.scheduler.replicaCount
   `replicaCount` must be 0 or 1
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.preUpgrade.activeDeadlineSeconds" -}}
+{{- if .Values.preUpgrade.enabled -}}
+{{- $value := .Values.preUpgrade.activeDeadlineSeconds -}}
+{{- $valid := false -}}
+{{- if kindIs "float64" $value -}}
+{{- $valid = and (ge $value 1.0) (eq $value (float64 (int64 $value))) -}}
+{{- else if or (kindIs "int" $value) (kindIs "int64" $value) -}}
+{{- $valid = ge (int64 $value) 1 -}}
+{{- end -}}
+{{- if not $valid }}
+values: preUpgrade.activeDeadlineSeconds
+  `activeDeadlineSeconds` should be a positive integer number of seconds
+{{- end -}}
 {{- end -}}
 {{- end -}}
 

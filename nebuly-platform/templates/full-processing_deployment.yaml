@@ -8,7 +8,8 @@ metadata:
     {{- include "fullProcessing.labels" . | nindent 4 }}
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
-    argocd.argoproj.io/sync-wave: '1'
+    # With the pre-upgrade hook, after the ingestion worker, whose init container runs its migrations.
+    argocd.argoproj.io/sync-wave: {{ ternary "'2'" "'1'" .Values.preUpgrade.enabled }}
 spec:
   replicas: {{ .Values.fullProcessing.replicaCount }}
   strategy:
