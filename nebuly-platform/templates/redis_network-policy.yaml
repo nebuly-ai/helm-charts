@@ -1,4 +1,5 @@
 {{- if and .Values.networkPolicy.enabled .Values.redis.enabled }}
-{{- $rules := printf "- from:\n    - %s\n  ports:\n    - protocol: TCP\n      port: %v\n" (include "networkPolicy.componentsPeer" (dict "root" . "components" (fromYamlArray (include "networkPolicy.redisClients" .))) | indent 6 | trim) (.Values.redis.service.port) }}
-{{- include "networkPolicy.component" (dict "root" . "name" (include "redis.fullname" .) "key" "redis" "selectorLabels" (include "redis.selectorLabels" .) "rules" $rules) }}
+{{- $clients := include "networkPolicy.callersPeer" (dict "root" . "target" "redis") | fromYaml }}
+{{- $rules := list (dict "from" (list $clients) "ports" (list (dict "protocol" "TCP" "port" .Values.redis.service.port))) }}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "redis.fullname" .) "key" "redis" "selectorLabels" (include "redis.selectorLabels" .) "rules" (toYaml $rules)) }}
 {{- end }}

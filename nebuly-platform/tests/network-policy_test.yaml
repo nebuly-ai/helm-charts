@@ -24,6 +24,7 @@ templates:
   - redis_network-policy.yaml
   - ch_network-policy.yaml
   - ch-keeper_network-policy.yaml
+  - jobs_network-policy.yaml
 tests:
   # Off by default
 
@@ -89,7 +90,7 @@ tests:
 
   # Components exposed through an Ingress
 
-  - it: allows only the release pods when the component has no Ingress
+  - it: allows only the known callers when the component has no Ingress
     template: backend_network-policy.yaml
     set:
       networkPolicy.enabled: true
@@ -110,6 +111,17 @@ tests:
                       app.kubernetes.io/name: nebuly-platform
                       app.kubernetes.io/instance: nebuly
                       app.kubernetes.io/part-of: nebuly-platform
+                    matchExpressions:
+                      - key: app.kubernetes.io/component
+                        operator: In
+                        values:
+                          - nebuly-ingestion-worker
+                          - nebuly-processing-jobs
+                          - nebuly-full-processing
+                          - nebuly-mcp-server
+                          - nebuly-slack-bot
+                          - nebuly-monitoring
+                          - nebuly-remote-access
               ports:
                 - protocol: TCP
                   port: http
@@ -137,11 +149,15 @@ tests:
       mcpServer.ingress.enabled: false
       auth.ingress.enabled: false
     asserts:
-      - equal:
-          path: spec.ingress[1].from
-          value:
-            - podSelector:
-                matchLabels: {app: proxy}
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - podSelector:
+                  matchLabels: {app: proxy}
+            ports:
+              - protocol: TCP
+                port: http
 
   - it: keeps auth and MCP private without any Ingress
     templates: [auth-service_network-policy.yaml, mcp-server_network-policy.yaml]
@@ -153,9 +169,15 @@ tests:
       mcpServer.ingress.enabled: false
       auth.ingress.enabled: false
     asserts:
-      - lengthEqual:
+      - notContains:
           path: spec.ingress
-          count: 1
+          content:
+            from:
+              - podSelector:
+                  matchLabels: {app: proxy}
+            ports:
+              - protocol: TCP
+                port: http
 
   - it: does not expose auth through the frontend without MCP
     template: auth-service_network-policy.yaml
@@ -223,9 +245,15 @@ tests:
       - equal:
           path: spec.podSelector.matchLabels["app.kubernetes.io/component"]
           value: nebuly-event-ingestion
-      - lengthEqual:
+      - equal:
           path: spec.ingress
-          count: 2
+          value:
+            - from:
+                - podSelector:
+                    matchLabels: {app: proxy}
+              ports:
+                - protocol: TCP
+                  port: http
 
   - it: renders the frontend v2 policy only when frontend v2 is on
     template: frontend-v2_network-policy.yaml
@@ -252,7 +280,7 @@ tests:
           value: nebuly-frontend-v2
       - lengthEqual:
           path: spec.ingress
-          count: 2
+          count: 1
 
   - it: renders the optional components only when they are on
     set:
@@ -293,6 +321,9 @@ tests:
       - lengthEqual:
           path: spec.ingress
           count: 1
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchExpressions[0].values
+          value: [nebuly-backend]
 
   # Components that nothing calls
 
@@ -357,6 +388,26 @@ tests:
                 - podSelector:
                     matchLabels:
                       app.kubernetes.io/name: prometheus
+
+  - it: lets the trusted peers reach every port of the components and data stores
+    set:
+      networkPolicy.enabled: true
+      clickhouse.enabled: true
+      networkPolicy.trustedPeers:
+        - podSelector:
+            matchLabels: {app: vpn}
+    templates:
+      - backend_network-policy.yaml
+      - backend-scheduler_network-policy.yaml
+      - redis_network-policy.yaml
+      - ch_network-policy.yaml
+    asserts:
+      - contains:
+          path: spec.ingress
+          content:
+            from:
+              - podSelector:
+                  matchLabels: {app: vpn}
 
   - it: appends the extra ingress rules of the component
     template: ingestion-worker_network-policy.yaml
@@ -474,10 +525,7 @@ tests:
             - nebuly-backend
             - nebuly-backend-scheduler
             - nebuly-clickhouse-cleanup
-            - nebuly-ingestion-worker
-            - nebuly-processing-jobs
-            - nebuly-full-processing
-            - nebuly-monitoring
+            - nebuly-pre-upgrade
             - nebuly-remote-access
       - equal:
           path: spec.ingress[0].from[1]
@@ -559,3 +607,320 @@ tests:
                 - podSelector:
                     matchLabels:
                       clickhouse-keeper.altinity.com/chk: nebuly-clickhouse
+
+  # Egress
+
+  - it: does not restrict egress by default
+    set:
+      networkPolicy.enabled: true
+      clickhouse.enabled: true
+    templates:
+      - network-policy_default-deny.yaml
+      - backend_network-policy.yaml
+      - redis_network-policy.yaml
+      - ch_network-policy.yaml
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+      - notExists:
+          path: spec.egress
+
+  - it: renders no job policies without egress
+    template: jobs_network-policy.yaml
+    values:
+      - ../ci/network-policy-values.yaml
+    set:
+      networkPolicy.egress.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: denies all outgoing traffic of the release pods
+    template: network-policy_default-deny.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+    asserts:
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: limits Redis to DNS
+    template: redis_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+    asserts:
+      - equal:
+          path: spec.egress
+          value:
+            - ports:
+                - protocol: UDP
+                  port: 53
+                - protocol: TCP
+                  port: 53
+
+  - it: allows the worker to reach what it calls, in the cluster and outside
+    template: ingestion-worker_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      networkPolicy.ingressController.podSelector.matchLabels: {app: proxy}
+      clickhouse.enabled: true
+      kafka.external: false
+      collector.enabled: true
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: nebuly-platform
+                    app.kubernetes.io/instance: nebuly
+                    app.kubernetes.io/part-of: nebuly-platform
+                  matchExpressions:
+                    - key: app.kubernetes.io/component
+                      operator: In
+                      values: [nebuly-backend]
+            ports:
+              - protocol: TCP
+                port: http
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    strimzi.io/cluster: nebuly-kafka
+            ports:
+              - protocol: TCP
+                port: 9092
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: collector
+                    app.kubernetes.io/instance: nebuly
+            ports:
+              - protocol: TCP
+                port: 4317
+              - protocol: TCP
+                port: 4318
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels: {app: proxy}
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    clickhouse.altinity.com/chi: nebuly-clickhouse
+            ports:
+              - protocol: TCP
+                port: 8123
+              - protocol: TCP
+                port: 9000
+
+  - it: renders no rules for destinations that are not installed
+    template: ingestion-worker_network-policy.yaml
+    values:
+      - ../ci/external-kafka-values.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      networkPolicy.egress.external: []
+      collector.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+
+  - it: allows the backend to reach ClickHouse, Redis, Loki and remote access
+    template: backend_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      networkPolicy.egress.external: []
+      clickhouse.enabled: true
+      loki.enabled: true
+      collector.enabled: false
+      remoteAccess.enabled: true
+    asserts:
+      # DNS, auth service, ClickHouse, Loki, Redis, remote access
+      - lengthEqual:
+          path: spec.egress
+          count: 6
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: loki
+                    app.kubernetes.io/instance: nebuly
+                    app.kubernetes.io/component: gateway
+            ports:
+              - protocol: TCP
+                port: 8080
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    clickhouse.altinity.com/chi: nebuly-clickhouse
+            ports:
+              - protocol: TCP
+                port: 8123
+              - protocol: TCP
+                port: 9000
+
+  - it: replaces the external rules of a component
+    templates:
+      - frontend_network-policy.yaml
+      - redis_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      networkPolicy.egress.externalByComponent:
+        frontend: &rules
+          - to:
+              - ipBlock:
+                  cidr: 192.0.2.0/24
+        redis: *rules
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 192.0.2.0/24
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+
+  - it: gives the MCP server external access only for Sentry
+    template: mcp-server_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      mcpServer.enabled: true
+      mcpServer.sentry.enabled: true
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+
+  - it: keeps the MCP server inside the cluster without Sentry
+    template: mcp-server_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      mcpServer.enabled: true
+      mcpServer.sentry.enabled: false
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+
+  - it: allows ClickHouse to reach its replicas and Keeper
+    template: ch_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    clickhouse.altinity.com/chi: nebuly-clickhouse
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    clickhouse-keeper.altinity.com/chk: nebuly-clickhouse
+            ports:
+              - protocol: TCP
+                port: 2181
+
+  - it: covers the job pods, with the ClickHouse migrations of the upgrades
+    template: jobs_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      clickhouse.enabled: true
+      preUpgrade.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: nebuly-pre-upgrade
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: nebuly-platform
+            app.kubernetes.io/instance: nebuly
+            app.kubernetes.io/part-of: nebuly-platform
+            app.kubernetes.io/component: nebuly-pre-upgrade
+      - equal:
+          path: spec.ingress
+          value: []
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - podSelector:
+                  matchLabels:
+                    clickhouse.altinity.com/chi: nebuly-clickhouse
+            ports:
+              - protocol: TCP
+                port: 8123
+              - protocol: TCP
+                port: 9000
+
+  - it: renders only the policies of the jobs that are on
+    template: jobs_network-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.egress.enabled: true
+      clickhouse.enabled: false
+      monitoring.enabled: false
+      aiModels.sync.enabled: false
+      preUpgrade.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: nebuly-processing-jobs

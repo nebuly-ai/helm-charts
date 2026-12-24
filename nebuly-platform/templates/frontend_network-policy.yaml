@@ -1,4 +1,4 @@
-{{- if and .Values.networkPolicy.enabled true }}
-{{- $rules := include "networkPolicy.httpRules" (dict "root" . "port" "http" "exposed" .Values.frontend.ingress.enabled) }}
+{{- if .Values.networkPolicy.enabled }}
+{{- $rules := include "networkPolicy.httpRules" (dict "root" . "target" "frontend" "exposed" .Values.frontend.ingress.enabled) }}
 {{- include "networkPolicy.component" (dict "root" . "name" (include "frontend.fullname" .) "key" "frontend" "selectorLabels" (include "frontend.selectorLabels" .) "rules" $rules) }}
 {{- end }}

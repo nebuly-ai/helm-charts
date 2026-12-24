@@ -1,0 +1,18 @@
+{{- if and .Values.networkPolicy.enabled .Values.networkPolicy.egress.enabled }}
+{{- /* Nothing calls the job pods: without egress rules, the default-deny policy is enough. */}}
+{{- $jobs := list
+  (dict "key" "processingJobs" "name" "processing-jobs" "enabled" true "labels" "processingJob.labels")
+  (dict "key" "clickhouseCleanup" "name" "clickhouse-cleanup" "enabled" .Values.clickhouse.enabled "labels" "clickhouseCleanup.labels")
+  (dict "key" "clickhouseBackups" "name" "clickhouse-backups" "enabled" (and .Values.clickhouse.enabled .Values.clickhouse.backups.enabled) "labels" "clickhouse.labels")
+  (dict "key" "monitoring" "name" "monitoring" "enabled" .Values.monitoring.enabled "labels" "monitoring.labels")
+  (dict "key" "modelsSync" "name" "models-sync" "enabled" .Values.aiModels.sync.enabled "labels" "modelsSync.labels")
+  (dict "key" "preUpgrade" "name" "pre-upgrade" "enabled" .Values.preUpgrade.enabled "labels" "preUpgrade.labels")
+}}
+{{- range $jobs }}
+{{- if .enabled }}
+{{- $labels := omit (include .labels $ | fromYaml) "helm.sh/chart" }}
+---
+{{ include "networkPolicy.component" (dict "root" $ "name" (printf "%s-%s" $.Release.Name .name) "key" .key "selectorLabels" (toYaml $labels)) }}
+{{- end }}
+{{- end }}
+{{- end }}

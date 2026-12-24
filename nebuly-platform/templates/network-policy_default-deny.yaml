@@ -1,8 +1,8 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- /*
-Denies the incoming traffic of every pod of the release that no other policy allows. The
+Denies the traffic of every pod of the release that no other policy allows. The
 OpenTelemetry collector and Loki have their own `app.kubernetes.io/name` and are not selected.
 */}}
 {{- $selector := printf "matchLabels:\n%s" (include "nebuly-platform.selectorLabels" . | indent 2) }}
-{{- include "networkPolicy.render" (dict "root" . "name" (printf "%s-default-deny" .Release.Name) "key" "" "podSelector" $selector "rules" "[]") }}
+{{- include "networkPolicy.render" (dict "root" . "name" (printf "%s-default-deny" .Release.Name) "key" "" "podSelector" $selector) }}
 {{- end }}

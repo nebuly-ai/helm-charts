@@ -1,4 +1,4 @@
 {{- if and .Values.networkPolicy.enabled .Values.remoteAccess.enabled }}
-{{- $rules := include "networkPolicy.httpRules" (dict "root" . "port" "http" "exposed" false) }}
+{{- $rules := include "networkPolicy.httpRules" (dict "root" . "target" "remoteAccess" "exposed" false) }}
 {{- include "networkPolicy.component" (dict "root" . "name" (include "remoteAccess.fullname" .) "key" "remoteAccess" "selectorLabels" (include "remoteAccess.selectorLabels" .) "rules" $rules) }}
 {{- end }}

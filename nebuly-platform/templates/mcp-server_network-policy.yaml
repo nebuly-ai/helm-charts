@@ -1,4 +1,4 @@
 {{- if and .Values.networkPolicy.enabled .Values.mcpServer.enabled }}
-{{- $rules := include "networkPolicy.httpRules" (dict "root" . "port" "http" "exposed" (or .Values.mcpServer.ingress.enabled .Values.frontend.ingress.enabled)) }}
+{{- $rules := include "networkPolicy.httpRules" (dict "root" . "exposed" (or .Values.mcpServer.ingress.enabled .Values.frontend.ingress.enabled)) }}
 {{- include "networkPolicy.component" (dict "root" . "name" (include "mcpServer.fullname" .) "key" "mcpServer" "selectorLabels" (include "mcpServer.selectorLabels" .) "rules" $rules) }}
 {{- end }}

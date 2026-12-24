@@ -1,5 +1,5 @@
 # Network policies on, with every component that gets a policy, a restricted ingress
-# controller, monitoring and extra rules.
+# controller, monitoring, trusted peers, extra rules and egress.
 frontend:
   backendApiUrl: "https://api.example.com"
   authApiUrl: "https://auth.example.com"
@@ -59,6 +59,16 @@ networkPolicy:
     namespaceSelector:
       matchLabels:
         kubernetes.io/metadata.name: prometheus
+    podSelector:
+      matchLabels:
+        app.kubernetes.io/name: prometheus
+  trustedPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: vpn
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/name: vpn-router
   extraIngress:
     eventIngestion:
       - from:
@@ -72,3 +82,14 @@ networkPolicy:
     - namespaceSelector:
         matchLabels:
           kubernetes.io/metadata.name: kafka-tools
+  egress:
+    enabled: true
+    externalByComponent:
+      frontend: []
+      clickhouse:
+        - to:
+            - ipBlock:
+                cidr: 192.0.2.10/32
+          ports:
+            - protocol: TCP
+              port: 5432

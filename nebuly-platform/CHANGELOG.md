@@ -3,7 +3,8 @@
 ## v1.115.1
 
 ### Features
-* New opt-in `networkPolicy.enabled` restricts ingress to platform pods. Configure `networkPolicy.ingressController` for Ingress traffic, including MCP discovery through the frontend. Empty selectors grant no controller access. Use `networkPolicy.monitoring` for scraping, `networkPolicy.extraIngress` for additional callers and `networkPolicy.kafkaPeers` for additional in-cluster Kafka clients. Egress is unchanged. See the "Network policies" section of the README.
+* New opt-in `networkPolicy.enabled` restricts ingress to platform pods: each component only accepts its known callers. Configure `networkPolicy.ingressController` for Ingress traffic, including MCP discovery through the frontend. Empty selectors grant no controller access. Use `networkPolicy.monitoring` for scraping, `networkPolicy.trustedPeers` for sources that need every pod (for example a VPN), `networkPolicy.extraIngress` for additional callers and `networkPolicy.kafkaPeers` for additional in-cluster Kafka clients. See the "Network policies" section of the README.
+* New opt-in `networkPolicy.egress.enabled` restricts egress as well: DNS, the platform components each pod uses, and the external destinations of `networkPolicy.egress.external` (every IPv4 address by default) and `networkPolicy.egress.externalByComponent`.
 * Even when policies are off, cleanup and processing pods now use `nebuly-clickhouse-cleanup` and `nebuly-processing-jobs` as their component labels so the backend and ingestion worker Services do not select them. Update any custom selectors for these jobs.
 * The monitoring CronJob, its Jobs and pods now carry the chart labels, with the `nebuly-monitoring` component.
 

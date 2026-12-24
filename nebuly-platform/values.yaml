@@ -43,10 +43,9 @@ serviceAccount:
   create: false
   annotations: { }
 
-# -- Kubernetes NetworkPolicies that restrict the incoming traffic of the platform pods to the
-# known paths. They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or
-# Azure Network Policy Manager). Outgoing traffic is not restricted. See the
-# "Network policies" section of the README before turning them on.
+# -- Kubernetes NetworkPolicies that restrict the traffic of the platform pods to the known paths.
+# They need a CNI that enforces NetworkPolicies (for example Calico, Cilium or Azure Network
+# Policy Manager). See the "Network policies" section of the README before turning them on.
 # @default -- -
 networkPolicy:
   # -- If True, create the NetworkPolicies. Every pod of the chart then only accepts the traffic
@@ -75,8 +74,14 @@ networkPolicy:
     # -- Namespace selector of the scraper pods, for example
     # `{matchLabels: {kubernetes.io/metadata.name: prometheus}}`. Empty means the release namespace.
     namespaceSelector: { }
-    # -- Pod selector of the scraper pods. Empty means every pod of the selected namespaces.
+    # -- Pod selector of the scraper pods, for example
+    # `{matchLabels: {app.kubernetes.io/name: prometheus}}`. Empty means every pod of the selected
+    # namespaces, which often run more than the scraper (for example Grafana).
     podSelector: { }
+  # -- [NetworkPolicyPeers](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)
+  # allowed to reach every port of the platform pods, the data stores and Kafka included. For
+  # example, the router pods of a VPN used by the administrators.
+  trustedPeers: [ ]
   # -- Extra ingress rules ([NetworkPolicyIngressRule](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec))
   # added to the policy of a component. Keys: `frontend`, `frontendV2`, `backend`,
   # `backendScheduler`, `authService`, `eventIngestion`, `ingestionWorker`, `fullProcessing`,
@@ -87,6 +92,24 @@ networkPolicy:
   # allowed to reach the in-cluster Kafka brokers, on top of the platform pods that use Kafka.
   # Strimzi creates the Kafka NetworkPolicies from this list.
   kafkaPeers: [ ]
+  # -- Restriction of the outgoing traffic of the platform pods. Needs `networkPolicy.enabled`.
+  # @default -- -
+  egress:
+    # -- If True, every pod of the chart can only open connections to DNS, to the platform
+    # components it uses and to the external destinations below.
+    enabled: false
+    # -- [NetworkPolicyEgressRules](https://kubernetes.io/docs/reference/kubernetes-api/networking-resources/network-policy-v1/#NetworkPolicySpec)
+    # for the destinations outside the release (databases, external Kafka, model provider, storage,
+    # telemetry, Kubernetes API), added to the components that need them. The default allows every
+    # IPv4 address: replace it with your own ranges.
+    external:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+    # -- External egress rules of a component, used instead of `networkPolicy.egress.external`. Same keys as
+    # `networkPolicy.extraIngress`, plus the jobs: `processingJobs`, `clickhouseCleanup`,
+    # `clickhouseBackups`, `monitoring`, `modelsSync`, `preUpgrade`.
+    externalByComponent: { }
 
 backend:
   # -- Optionally, the base path of the Backend API when running behind a reverse proxy
