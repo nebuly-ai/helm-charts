@@ -534,7 +534,7 @@ ingestionWorker:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-ingestion-worker
     pullPolicy: IfNotPresent
-    tag: v1.117.7
+    tag: v1.117.9
 
   # -- Liveness probe of the ingestion worker. `entrypoints/health_check_cpu.sh <seconds>` fails when
   # the worker has not reported healthy for more than that many seconds.
@@ -898,7 +898,7 @@ primaryProcessing:
   image:
     repository: ghcr.io/nebuly-ai/nebuly-inference
     pullPolicy: IfNotPresent
-    tag: v1.117.7
+    tag: v1.117.9
 
   # -- Settings of the PVC used to cache AI models.
   modelsCache:
