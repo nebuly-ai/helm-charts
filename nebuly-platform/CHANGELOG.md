@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.115.2
+
+### Changes
+* The ingestion worker and inference images move to v1.117.9. No value changes are needed.
+* The processing no longer reads the `AGENT_CATEGORY_GENERATION_MODEL_DEPLOYMENT` environment variable, and always uses the tier 1 model deployment. If you set it in `primaryProcessing.env` or `ingestionWorker.env`, remove it.
+
 ## v1.115.1
 
 ### Features
