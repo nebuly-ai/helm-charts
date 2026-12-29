@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.116.0
+
+### Upgrade notes
+* **Upgrade the platform before using the updated connectors or Claude OpenTelemetry bridge.** Wait for the ingestion worker and event ingestion API to finish rolling out. Older versions can accept interactions and silently drop cache read and write counts.
+* The event ingestion API moves to v1.20.0. The ingestion worker and inference images move to v1.118.0. If you pin image tags, update `eventIngestion.image.tag`, `ingestionWorker.image.tag` and `primaryProcessing.image.tag` accordingly. No new Helm values or database migrations are required for these updates.
+* If you use scoped project keys, make sure the keys used for ingestion have the **Send data** (`ingest`) permission. The API returns `403 Forbidden` if that permission is missing.
+
 ## v1.115.2
 
 ### Changes
