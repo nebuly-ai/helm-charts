@@ -685,11 +685,25 @@ ttlSecondsAfterFinished: {{ $value }}
 {{- end -}}
 
 {{/*
+Image reference of a container. An image set in `global.azure.images` under `key` replaces the
+image of the component.
+Params: root, key, image (the `image` value of the component), defaultTag (optional).
+*/}}
+{{- define "nebuly-platform.image" -}}
+{{- $override := get (((.root.Values.global).azure).images | default dict) .key -}}
+{{- if $override -}}
+{{ $override.registry }}/{{ $override.image }}:{{ $override.tag }}
+{{- else -}}
+{{ .image.repository }}:{{ .image.tag | default .defaultTag }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Image, security context, resources and environment of a kubectl container, with a writable /tmp
 from a `tmp` emptyDir volume.
 */}}
 {{- define "nebuly-platform.kubectlContainer" -}}
-image: "{{ .Values.kubectl.image.repository }}:{{ .Values.kubectl.image.tag }}"
+image: "{{ include "nebuly-platform.image" (dict "root" . "key" "kubectl" "image" .Values.kubectl.image) }}"
 imagePullPolicy: {{ .Values.kubectl.image.pullPolicy }}
 securityContext:
   {{- toYaml .Values.kubectl.securityContext | nindent 2 }}

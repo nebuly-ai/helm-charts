@@ -1224,3 +1224,122 @@ tests:
       - equal:
           path: spec.jobTemplate.metadata.labels["platform.nebuly.com/processing-stage"]
           value: primary
+
+  # ---------------------------------------------------------------- global.azure.images
+  - it: does not migrate when the images of global.azure.images are already running
+    template: pre-upgrade_worker-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      global.azure.images.backend: {registry: azure.example.com/nebuly, image: backend, tag: b1}
+      global.azure.images.ingestionWorker: {registry: azure.example.com/nebuly, image: worker, tag: w1}
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: azure.example.com/nebuly/backend:b1
+                containers:
+                  - name: main
+                    image: azure.example.com/nebuly/backend:b1
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: azure.example.com/nebuly/worker:w1
+                containers:
+                  - name: main
+                    image: azure.example.com/nebuly/worker:w1
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: migrates when the registry of global.azure.images changes
+    template: pre-upgrade_worker-migrations.yaml
+    set:
+      preUpgrade.enabled: true
+      global.azure.images.backend: {registry: other.example.com/nebuly, image: backend, tag: b1}
+      global.azure.images.ingestionWorker: {registry: other.example.com/nebuly, image: worker, tag: w1}
+    kubernetesProvider:
+      scheme:
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+        "batch/v1/Job":
+          gvr:
+            group: batch
+            version: v1
+            resource: jobs
+          namespaced: true
+      objects:
+        # A finished Job, so that the fake client can list Jobs.
+        - apiVersion: batch/v1
+          kind: Job
+          metadata:
+            name: finished-job
+            namespace: nebuly
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-backend
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: azure.example.com/nebuly/backend:b1
+                containers:
+                  - name: main
+                    image: azure.example.com/nebuly/backend:b1
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: nebuly-ingestion-worker
+            namespace: nebuly
+          spec:
+            template:
+              spec:
+                initContainers:
+                  - name: migrations
+                    image: azure.example.com/nebuly/worker:w1
+                containers:
+                  - name: main
+                    image: azure.example.com/nebuly/worker:w1
+    asserts:
+      - hasDocuments:
+          count: 1

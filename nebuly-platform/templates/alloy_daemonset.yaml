@@ -47,7 +47,7 @@ spec:
       {{- end }}
       containers:
         - name: alloy
-          image: "{{ .Values.telemetry.alloy.image.repository }}:{{ .Values.telemetry.alloy.image.tag }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "alloy" "image" .Values.telemetry.alloy.image) }}"
           imagePullPolicy: {{ .Values.telemetry.alloy.image.pullPolicy }}
           args:
             - run

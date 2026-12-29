@@ -36,7 +36,7 @@ spec:
         - name: slack-bot
           securityContext:
             {{- toYaml .Values.slackBot.securityContext | nindent 12 }}
-          image: "{{ .Values.slackBot.image.repository }}:{{ .Values.slackBot.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "slackBot" "image" .Values.slackBot.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.slackBot.image.pullPolicy }}
           ports:
             - name: http

@@ -37,7 +37,7 @@ spec:
 
       initContainers:
         - name: populate-env-json
-          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "frontend" "image" .Values.frontend.image "defaultTag" .Chart.AppVersion) }}"
           command: [ "/bin/sh", "-c" ]
           args:
             - sed "s/\${GIT_REF}/$GIT_REF/g" /env.json > /output/env.json
@@ -57,7 +57,7 @@ spec:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.frontend.securityContext | nindent 12 }}
-          image: "{{ .Values.frontend.v2.image.repository }}:{{ .Values.frontend.v2.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "frontendLegacy" "image" .Values.frontend.v2.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.frontend.v2.image.pullPolicy }}
           env:
             - name: OTEL_EXPORTER_OTLP_ENDPOINT

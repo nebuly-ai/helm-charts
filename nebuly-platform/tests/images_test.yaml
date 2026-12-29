@@ -1,0 +1,844 @@
+suite: images
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - backend_deployment.yaml
+  - backend_scheduler_deployment.yaml
+  - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+  - generate-db-events_cronjob.yaml
+  - post-upgrade_refresh-ro-tables.yaml
+  - post-upgrade_migrate-interaction-edits.yaml
+  - frontend_deployment.yaml
+  - frontend_v2_deployment.yaml
+  - event-ingestion_deployment.yaml
+  - ingestion-worker_deployment.yaml
+  - clean-topics_cronjob.yaml
+  - data-retention_cronjob.yaml
+  - primary-process-all_cronjob.yaml
+  - full-processing_deployment.yaml
+  - reprocess-all_cronjob.yaml
+  - reprocess-interactions_cronjob.yaml
+  - reprocess-model-issues_cronjob.yaml
+  - reprocess-model-suggestions_cronjob.yaml
+  - reprocess-user-intelligence_cronjob.yaml
+  - reset-interactions_cronjob.yaml
+  - reset-model-suggestion_cronjob.yaml
+  - reset-user-intelligence_cronjob.yaml
+  - spawn-enrich-interaction-null-full-action_cronjob.yaml
+  - models-sync_cronjob.yaml
+  - auth-service_deployment.yaml
+  - mcp-server_deployment.yaml
+  - remote-access_deployment.yaml
+  - slack-bot_deployment.yaml
+  - monitoring_cronjob.yaml
+  - redis_deployment.yaml
+  - pre-upgrade_stop-workloads.yaml
+  - models-sync_launcher.yaml
+  - alloy_daemonset.yaml
+  - ch-backup_cronjob.yaml
+  - ch-backup_restore_cronjob.yaml
+  - ch_installation.yaml
+  - ch_keeper.yaml
+  # Included by the checksum annotations.
+  - frontend_configmap.yaml
+tests:
+  - it: uses the backend component image in the Deployments
+    templates:
+      - backend_deployment.yaml
+      - backend_scheduler_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v1.0.0
+
+  - it: uses global.azure.images.backend in the Deployments
+    templates:
+      - backend_deployment.yaml
+      - backend_scheduler_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+      global.azure.images.backend: {registry: azure.example.com/nebuly, image: backend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/backend:2.0.0
+
+  - it: uses the backend component image in the migrations init container
+    templates:
+      - backend_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/backend:v1.0.0
+
+  - it: uses global.azure.images.backend in the migrations init container
+    templates:
+      - backend_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+      global.azure.images.backend: {registry: azure.example.com/nebuly, image: backend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/backend:2.0.0
+
+  - it: uses the backend component image in the CronJobs
+    templates:
+      - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+      - generate-db-events_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      ingestion.generateDbEvents: {enabled: true, tenant: t, startDate: "2026-01-01T00:00:00", endDate: "2026-01-02T00:00:00"}
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v1.0.0
+
+  - it: uses global.azure.images.backend in the CronJobs
+    templates:
+      - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+      - generate-db-events_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      ingestion.generateDbEvents: {enabled: true, tenant: t, startDate: "2026-01-01T00:00:00", endDate: "2026-01-02T00:00:00"}
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+      global.azure.images.backend: {registry: azure.example.com/nebuly, image: backend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/backend:2.0.0
+
+  - it: uses the backend component image in the post-upgrade Jobs
+    templates:
+      - post-upgrade_refresh-ro-tables.yaml
+      - post-upgrade_migrate-interaction-edits.yaml
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v1.0.0
+
+  - it: uses global.azure.images.backend in the post-upgrade Jobs
+    templates:
+      - post-upgrade_refresh-ro-tables.yaml
+      - post-upgrade_migrate-interaction-edits.yaml
+    set:
+      postUpgrade.refreshRoTables.enabled: true
+      postUpgrade.migrateInteractionEdits.enabled: true
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+      global.azure.images.backend: {registry: azure.example.com/nebuly, image: backend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/backend:2.0.0
+
+  - it: uses the frontend component image in the Deployment
+    templates:
+      - frontend_deployment.yaml
+    set:
+      frontend.image.repository: registry.example.com/frontend
+      frontend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/frontend:v1.0.0
+
+  - it: uses global.azure.images.frontend in the Deployment
+    templates:
+      - frontend_deployment.yaml
+    set:
+      frontend.image.repository: registry.example.com/frontend
+      frontend.image.tag: v1.0.0
+      global.azure.images.frontend: {registry: azure.example.com/nebuly, image: frontend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/frontend:2.0.0
+
+  - it: uses the frontend component image in the legacy frontend init container
+    templates:
+      - frontend_v2_deployment.yaml
+    set:
+      frontend.image.repository: registry.example.com/frontend
+      frontend.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/frontend:v1.0.0
+
+  - it: uses global.azure.images.frontend in the legacy frontend init container
+    templates:
+      - frontend_v2_deployment.yaml
+    set:
+      frontend.image.repository: registry.example.com/frontend
+      frontend.image.tag: v1.0.0
+      global.azure.images.frontend: {registry: azure.example.com/nebuly, image: frontend, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/frontend:2.0.0
+
+  - it: uses the frontendLegacy component image in the Deployment
+    templates:
+      - frontend_v2_deployment.yaml
+    set:
+      frontend.v2.image.repository: registry.example.com/frontendLegacy
+      frontend.v2.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/frontendLegacy:v1.0.0
+
+  - it: uses global.azure.images.frontendLegacy in the Deployment
+    templates:
+      - frontend_v2_deployment.yaml
+    set:
+      frontend.v2.image.repository: registry.example.com/frontendLegacy
+      frontend.v2.image.tag: v1.0.0
+      global.azure.images.frontendLegacy: {registry: azure.example.com/nebuly, image: frontendLegacy, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/frontendLegacy:2.0.0
+
+  - it: uses the eventIngestion component image in the Deployment
+    templates:
+      - event-ingestion_deployment.yaml
+    set:
+      eventIngestion.image.repository: registry.example.com/eventIngestion
+      eventIngestion.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/eventIngestion:v1.0.0
+
+  - it: uses global.azure.images.eventIngestion in the Deployment
+    templates:
+      - event-ingestion_deployment.yaml
+    set:
+      eventIngestion.image.repository: registry.example.com/eventIngestion
+      eventIngestion.image.tag: v1.0.0
+      global.azure.images.eventIngestion: {registry: azure.example.com/nebuly, image: eventIngestion, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/eventIngestion:2.0.0
+
+  - it: uses the ingestionWorker component image in the Deployment
+    templates:
+      - ingestion-worker_deployment.yaml
+    set:
+      ingestionWorker.image.repository: registry.example.com/ingestionWorker
+      ingestionWorker.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/ingestionWorker:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/ingestionWorker:v1.0.0
+
+  - it: uses global.azure.images.ingestionWorker in the Deployment
+    templates:
+      - ingestion-worker_deployment.yaml
+    set:
+      ingestionWorker.image.repository: registry.example.com/ingestionWorker
+      ingestionWorker.image.tag: v1.0.0
+      global.azure.images.ingestionWorker: {registry: azure.example.com/nebuly, image: ingestionWorker, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/ingestionWorker:2.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/ingestionWorker:2.0.0
+
+  - it: uses the ingestionWorker component image in the CronJobs
+    templates:
+      - clean-topics_cronjob.yaml
+      - data-retention_cronjob.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      reprocessing.dataRetention.enabled: true
+      ingestionWorker.image.repository: registry.example.com/ingestionWorker
+      ingestionWorker.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/ingestionWorker:v1.0.0
+
+  - it: uses global.azure.images.ingestionWorker in the CronJobs
+    templates:
+      - clean-topics_cronjob.yaml
+      - data-retention_cronjob.yaml
+    set:
+      reprocessing.cleanTopics.enabled: true
+      reprocessing.dataRetention.enabled: true
+      ingestionWorker.image.repository: registry.example.com/ingestionWorker
+      ingestionWorker.image.tag: v1.0.0
+      global.azure.images.ingestionWorker: {registry: azure.example.com/nebuly, image: ingestionWorker, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/ingestionWorker:2.0.0
+
+  - it: uses the inference component image in the process-all CronJob
+    templates:
+      - primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].image
+          value: registry.example.com/inference:v1.0.0
+
+  - it: uses global.azure.images.inference in the process-all CronJob
+    templates:
+      - primary-process-all_cronjob.yaml
+    set:
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+      global.azure.images.inference: {registry: azure.example.com/nebuly, image: inference, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/inference:2.0.0
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/inference:2.0.0
+
+  - it: uses the inference component image in the full-processing Deployment
+    templates:
+      - full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/inference:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/inference:v1.0.0
+
+  - it: uses global.azure.images.inference in the full-processing Deployment
+    templates:
+      - full-processing_deployment.yaml
+    set:
+      fullProcessing.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+      global.azure.images.inference: {registry: azure.example.com/nebuly, image: inference, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/inference:2.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/inference:2.0.0
+
+  - it: uses the inference component image in the reprocess and reset CronJobs
+    templates:
+      - reprocess-all_cronjob.yaml
+      - reprocess-interactions_cronjob.yaml
+      - reprocess-model-issues_cronjob.yaml
+      - reprocess-model-suggestions_cronjob.yaml
+      - reprocess-user-intelligence_cronjob.yaml
+      - reset-interactions_cronjob.yaml
+      - reset-model-suggestion_cronjob.yaml
+      - reset-user-intelligence_cronjob.yaml
+      - spawn-enrich-interaction-null-full-action_cronjob.yaml
+    set:
+      reprocessing.all.enabled: true
+      reprocessing.interactions.enabled: true
+      reprocessing.modelSuggestions.enabled: true
+      reprocessing.spawnEnrichInteractionNullFullAction.enabled: true
+      reprocessing.modelIssues.enabled: true
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/inference:v1.0.0
+
+  - it: uses global.azure.images.inference in the reprocess and reset CronJobs
+    templates:
+      - reprocess-all_cronjob.yaml
+      - reprocess-interactions_cronjob.yaml
+      - reprocess-model-issues_cronjob.yaml
+      - reprocess-model-suggestions_cronjob.yaml
+      - reprocess-user-intelligence_cronjob.yaml
+      - reset-interactions_cronjob.yaml
+      - reset-model-suggestion_cronjob.yaml
+      - reset-user-intelligence_cronjob.yaml
+      - spawn-enrich-interaction-null-full-action_cronjob.yaml
+    set:
+      reprocessing.all.enabled: true
+      reprocessing.interactions.enabled: true
+      reprocessing.modelSuggestions.enabled: true
+      reprocessing.spawnEnrichInteractionNullFullAction.enabled: true
+      reprocessing.modelIssues.enabled: true
+      reprocessing.userIntelligence.enabled: true
+      primaryProcessing.image.repository: registry.example.com/inference
+      primaryProcessing.image.tag: v1.0.0
+      global.azure.images.inference: {registry: azure.example.com/nebuly, image: inference, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/inference:2.0.0
+
+  - it: uses the modelsSync component image in the CronJob
+    templates:
+      - models-sync_cronjob.yaml
+    set:
+      aiModels.sync: {enabled: true, source: {clientId: id, clientSecret: secret}}
+      aiModels.sync.image.repository: registry.example.com/modelsSync
+      aiModels.sync.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/modelsSync:v1.0.0
+
+  - it: uses global.azure.images.modelsSync in the CronJob
+    templates:
+      - models-sync_cronjob.yaml
+    set:
+      aiModels.sync: {enabled: true, source: {clientId: id, clientSecret: secret}}
+      aiModels.sync.image.repository: registry.example.com/modelsSync
+      aiModels.sync.image.tag: v1.0.0
+      global.azure.images.modelsSync: {registry: azure.example.com/nebuly, image: modelsSync, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/modelsSync:2.0.0
+
+  - it: uses the tenantRegistry component image in the Deployment
+    templates:
+      - auth-service_deployment.yaml
+    set:
+      auth.image.repository: registry.example.com/tenantRegistry
+      auth.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/tenantRegistry:v1.0.0
+
+  - it: uses global.azure.images.tenantRegistry in the Deployment
+    templates:
+      - auth-service_deployment.yaml
+    set:
+      auth.image.repository: registry.example.com/tenantRegistry
+      auth.image.tag: v1.0.0
+      global.azure.images.tenantRegistry: {registry: azure.example.com/nebuly, image: tenantRegistry, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/tenantRegistry:2.0.0
+
+  - it: uses the mcpServer component image in the Deployment
+    templates:
+      - mcp-server_deployment.yaml
+    set:
+      mcpServer.enabled: true
+      mcpServer.image.repository: registry.example.com/mcpServer
+      mcpServer.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/mcpServer:v1.0.0
+
+  - it: uses global.azure.images.mcpServer in the Deployment
+    templates:
+      - mcp-server_deployment.yaml
+    set:
+      mcpServer.enabled: true
+      mcpServer.image.repository: registry.example.com/mcpServer
+      mcpServer.image.tag: v1.0.0
+      global.azure.images.mcpServer: {registry: azure.example.com/nebuly, image: mcpServer, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/mcpServer:2.0.0
+
+  - it: uses the remoteAccess component image in the Deployment
+    templates:
+      - remote-access_deployment.yaml
+    set:
+      remoteAccess.image.repository: registry.example.com/remoteAccess
+      remoteAccess.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/remoteAccess:v1.0.0
+
+  - it: uses global.azure.images.remoteAccess in the Deployment
+    templates:
+      - remote-access_deployment.yaml
+    set:
+      remoteAccess.image.repository: registry.example.com/remoteAccess
+      remoteAccess.image.tag: v1.0.0
+      global.azure.images.remoteAccess: {registry: azure.example.com/nebuly, image: remoteAccess, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/remoteAccess:2.0.0
+
+  - it: uses the slackBot component image in the Deployment
+    templates:
+      - slack-bot_deployment.yaml
+    set:
+      slackBot: {enabled: true, publicUrl: "https://platform.example.com", encryptionKey: key}
+      slackBot.image.repository: registry.example.com/slackBot
+      slackBot.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/slackBot:v1.0.0
+
+  - it: uses global.azure.images.slackBot in the Deployment
+    templates:
+      - slack-bot_deployment.yaml
+    set:
+      slackBot: {enabled: true, publicUrl: "https://platform.example.com", encryptionKey: key}
+      slackBot.image.repository: registry.example.com/slackBot
+      slackBot.image.tag: v1.0.0
+      global.azure.images.slackBot: {registry: azure.example.com/nebuly, image: slackBot, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/slackBot:2.0.0
+
+  - it: uses the monitoring component image in the CronJob
+    templates:
+      - monitoring_cronjob.yaml
+    set:
+      monitoring.enabled: true
+      monitoring.image.repository: registry.example.com/monitoring
+      monitoring.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/monitoring:v1.0.0
+
+  - it: uses global.azure.images.monitoring in the CronJob
+    templates:
+      - monitoring_cronjob.yaml
+    set:
+      monitoring.enabled: true
+      monitoring.image.repository: registry.example.com/monitoring
+      monitoring.image.tag: v1.0.0
+      global.azure.images.monitoring: {registry: azure.example.com/nebuly, image: monitoring, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/monitoring:2.0.0
+
+  - it: uses the redis component image in the Deployment
+    templates:
+      - redis_deployment.yaml
+    set:
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/redis:v1.0.0
+
+  - it: uses global.azure.images.redis in the Deployment
+    templates:
+      - redis_deployment.yaml
+    set:
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: v1.0.0
+      global.azure.images.redis: {registry: azure.example.com/nebuly, image: redis, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/redis:2.0.0
+
+  - it: uses the kubectl component image in the stop Job
+    templates:
+      - pre-upgrade_stop-workloads.yaml
+    set:
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+
+  - it: uses global.azure.images.kubectl in the stop Job
+    templates:
+      - pre-upgrade_stop-workloads.yaml
+    set:
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+      global.azure.images.kubectl: {registry: azure.example.com/nebuly, image: kubectl, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/kubectl:2.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/kubectl:2.0.0
+
+  - it: uses the kubectl component image in the models sync launcher
+    templates:
+      - models-sync_launcher.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    set:
+      aiModels.sync: {enabled: true, source: {clientId: id, clientSecret: secret}}
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: registry.example.com/kubectl:v1.0.0
+      - equal:
+          path: spec.template.spec.initContainers[1].image
+          value: registry.example.com/kubectl:v1.0.0
+
+  - it: uses global.azure.images.kubectl in the models sync launcher
+    templates:
+      - models-sync_launcher.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    set:
+      aiModels.sync: {enabled: true, source: {clientId: id, clientSecret: secret}}
+      kubectl.image.repository: registry.example.com/kubectl
+      kubectl.image.tag: v1.0.0
+      global.azure.images.kubectl: {registry: azure.example.com/nebuly, image: kubectl, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/kubectl:2.0.0
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: azure.example.com/nebuly/kubectl:2.0.0
+      - equal:
+          path: spec.template.spec.initContainers[1].image
+          value: azure.example.com/nebuly/kubectl:2.0.0
+
+  - it: uses the alloy component image in the DaemonSet
+    templates:
+      - alloy_daemonset.yaml
+    set:
+      telemetry.alloy.image.repository: registry.example.com/alloy
+      telemetry.alloy.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/alloy:v1.0.0
+
+  - it: uses global.azure.images.alloy in the DaemonSet
+    templates:
+      - alloy_daemonset.yaml
+    set:
+      telemetry.alloy.image.repository: registry.example.com/alloy
+      telemetry.alloy.image.tag: v1.0.0
+      global.azure.images.alloy: {registry: azure.example.com/nebuly, image: alloy, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/alloy:2.0.0
+
+  - it: uses the clickhouse component image in the backup CronJobs
+    templates:
+      - ch-backup_cronjob.yaml
+      - ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: registry.example.com/clickhouse:v1.0.0
+
+  - it: uses global.azure.images.clickhouse in the backup CronJobs
+    templates:
+      - ch-backup_cronjob.yaml
+      - ch-backup_restore_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: v1.0.0
+      global.azure.images.clickhouse: {registry: azure.example.com/nebuly, image: clickhouse, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: azure.example.com/nebuly/clickhouse:2.0.0
+
+  - it: uses the clickhouse component image in the ClickHouseInstallation
+    templates:
+      - ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name=="clickhouse")].image
+          value: registry.example.com/clickhouse:v1.0.0
+
+  - it: uses global.azure.images.clickhouse in the ClickHouseInstallation
+    templates:
+      - ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.image.repository: registry.example.com/clickhouse
+      clickhouse.image.tag: v1.0.0
+      global.azure.images.clickhouse: {registry: azure.example.com/nebuly, image: clickhouse, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name=="clickhouse")].image
+          value: azure.example.com/nebuly/clickhouse:2.0.0
+
+  - it: uses the clickhouseBackup component image in the ClickHouseInstallation
+    templates:
+      - ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.backups.image.repository: registry.example.com/clickhouseBackup
+      clickhouse.backups.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name=="clickhouse-backup")].image
+          value: registry.example.com/clickhouseBackup:v1.0.0
+
+  - it: uses global.azure.images.clickhouseBackup in the ClickHouseInstallation
+    templates:
+      - ch_installation.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.backups: {enabled: true, restore: {enabled: true}, remoteStorage: azure_storage, azure: {storageAccountName: a, storageContainerName: b, storageAccountKey: c}}
+      clickhouse.backups.image.repository: registry.example.com/clickhouseBackup
+      clickhouse.backups.image.tag: v1.0.0
+      global.azure.images.clickhouseBackup: {registry: azure.example.com/nebuly, image: clickhouseBackup, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[?(@.name=="clickhouse-backup")].image
+          value: azure.example.com/nebuly/clickhouseBackup:2.0.0
+
+  - it: uses the clickhouseKeeper component image in the ClickHouseKeeperInstallation
+    templates:
+      - ch_keeper.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.image.repository: registry.example.com/clickhouseKeeper
+      clickhouse.keeper.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          value: registry.example.com/clickhouseKeeper:v1.0.0
+
+  - it: uses global.azure.images.clickhouseKeeper in the ClickHouseKeeperInstallation
+    templates:
+      - ch_keeper.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      clickhouse.keeper.image.repository: registry.example.com/clickhouseKeeper
+      clickhouse.keeper.image.tag: v1.0.0
+      global.azure.images.clickhouseKeeper: {registry: azure.example.com/nebuly, image: clickhouseKeeper, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.templates.podTemplates[0].spec.containers[0].image
+          value: azure.example.com/nebuly/clickhouseKeeper:2.0.0
+
+  - it: keeps the component image when only other images are set in global.azure.images
+    template: backend_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: v1.0.0
+      global.azure.images.redis: {registry: azure.example.com/nebuly, image: redis, tag: 2.0.0}
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/backend:v1.0.0
+
+  - it: falls back to the chart appVersion when the component has no tag
+    template: backend_deployment.yaml
+    set:
+      backend.image.repository: registry.example.com/backend
+      backend.image.tag: ""
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: ^registry\.example\.com/backend:\d+\.\d+\.\d+$
+
+  - it: accepts global set to null
+    template: redis_deployment.yaml
+    set:
+      global: null
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/redis:v1.0.0
+
+  - it: accepts global.azure set to null
+    template: redis_deployment.yaml
+    set:
+      global.azure: null
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/redis:v1.0.0
+
+  - it: accepts global.azure.images set to null
+    template: redis_deployment.yaml
+    set:
+      global.azure.images: null
+      redis.image.repository: registry.example.com/redis
+      redis.image.tag: v1.0.0
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.example.com/redis:v1.0.0

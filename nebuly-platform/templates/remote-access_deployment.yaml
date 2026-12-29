@@ -38,7 +38,7 @@ spec:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.remoteAccess.securityContext | nindent 12 }}
-          image: "{{ .Values.remoteAccess.image.repository }}:{{ .Values.remoteAccess.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "remoteAccess" "image" .Values.remoteAccess.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.remoteAccess.image.pullPolicy }}
           ports:
             - name: http
