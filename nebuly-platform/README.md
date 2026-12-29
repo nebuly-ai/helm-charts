@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.115.2](https://img.shields.io/badge/Version-1.115.2-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.116.0](https://img.shields.io/badge/Version-1.116.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -638,7 +638,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | frontend.podLabels | object | `{}` |  |
 | frontend.podSecurityContext.runAsNonRoot | bool | `true` |  |
 | frontend.replicaCount | int | `1` |  |
-| frontend.resources | object | `{"limits":{"memory":"150Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Resources of the frontend containers (v2 and the legacy v1). |
+| frontend.resources | object | `{"limits":{"memory":"150Mi"},"requests":{"cpu":"50m","memory":"128Mi"}}` | Resources of the frontend container. |
 | frontend.rootUrl | string | `""` | The full public facing url you use in browser, used for redirects. |
 | frontend.securityContext.allowPrivilegeEscalation | bool | `false` |  |
 | frontend.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
@@ -653,13 +653,6 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | frontend.title | string | `"Nebuly"` | The title of the application. |
 | frontend.tolerations | list | `[]` |  |
 | frontend.useFaviconAsLogo | bool | `false` |  |
-| frontend.v2.enabled | bool | `true` | If true, also deploy the legacy v1 frontend. This creates a separate deployment on the v2 host, alongside the default v2 frontend. |
-| frontend.v2.image.pullPolicy | string | `"IfNotPresent"` |  |
-| frontend.v2.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-frontend"` |  |
-| frontend.v2.image.tag | string | `"v1.84.8"` |  |
-| frontend.v2.initContainer | object | - | Settings of the `populate-env-json` init container of the legacy v1 frontend. |
-| frontend.v2.initContainer.resources | object | `{"requests":{"cpu":"10m","memory":"32Mi"}}` | Resources of the init container. Set to `null` for no resources. |
-| frontend.v2.rootUrl | string | `""` | Public URL of the legacy v1 frontend. If empty, defaults to https://v2.<first frontend ingress host>. |
 | frontend.volumeMounts | list | `[]` |  |
 | frontend.volumes | list | `[]` |  |
 | fullProcessing | object | `{"affinity":{},"deploymentStrategy":{"type":"Recreate"},"enabled":false,"env":[],"fullnameOverride":"","hostIPC":false,"initContainer":{"resources":{"requests":{"cpu":1}}},"modelsCache":{"enabled":false,"size":"128Gi","storageClassName":""},"nodeSelector":{},"nofileLimit":null,"podAnnotations":{},"podLabels":{},"podSecurityContext":{"fsGroup":101,"runAsNonRoot":true},"replicaCount":1,"resources":{"limits":{"nvidia.com/gpu":1},"requests":{"cpu":1}},"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsNonRoot":true},"settings":{"processingDelaySeconds":0},"shmSize":"1Gi","tolerations":[{"effect":"NoSchedule","key":"nvidia.com/gpu","operator":"Exists"}],"volumeMounts":[],"volumes":[]}` | Settings related to the runtime full-processing mode, which replaces the primary and secondary processing CronJobs with an always running Deployment. |

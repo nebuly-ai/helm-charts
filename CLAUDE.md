@@ -26,7 +26,7 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 - If any microservice image gets a **minor** (or major) bump, bump the chart's **minor** version and reset the patch to 0.
 - `appVersion` is not used for releases. Leave it alone.
 
-Microservice images live in `nebuly-platform/values.yaml` as `<component>.image.tag` (backend, frontend, frontend v2, event-ingestion, ingestion-worker, models-sync, inference, monitoring, tenant-registry, mcp-server, remote-access, slack-bot). An image update means: change the tag(s), bump `Chart.yaml`, then run `make doc`.
+Microservice images live in `nebuly-platform/values.yaml` as `<component>.image.tag` (backend, frontend, event-ingestion, ingestion-worker, models-sync, inference, monitoring, tenant-registry, mcp-server, remote-access, slack-bot). An image update means: change the tag(s), bump `Chart.yaml`, then run `make doc`.
 
 Image update rules:
 

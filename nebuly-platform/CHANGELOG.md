@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.116.0
+
+### Breaking changes
+* The legacy v1 frontend is removed: the chart no longer deploys the `<release>-frontend-v2` Deployment, Service and Ingress, served by default on `v2.<frontend host>`. Only the current frontend, on `frontend.ingress.hosts`, is left, and it no longer links to the old UI.
+  * The `frontend.v2.*` values are removed. The chart ignores them if they are still set, so they don't block the upgrade.
+  * The legacy URL is no longer added to the CORS origins of the backend and the auth service.
+  * The frontend ConfigMap no longer has the `env.json` key, which only the legacy frontend read.
+
+  Upgrade steps:
+  * Before upgrading, make sure nobody uses the legacy URL any more: it stops working with the upgrade.
+  * Remove `frontend.v2` from your values.
+  * Helm and Flux delete the legacy resources during the upgrade. With ArgoCD, sync with pruning, or delete them by hand, otherwise the application stays OutOfSync.
+  * Afterwards, remove the DNS record of the legacy host (`v2.<frontend host>`, or the host of `frontend.v2.rootUrl`), and its TLS certificate if you manage it yourself.
+
 ## v1.115.2
 
 ### Changes

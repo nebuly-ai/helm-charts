@@ -293,25 +293,6 @@ frontend:
     repository: ghcr.io/nebuly-ai/nebuly-frontend
     pullPolicy: IfNotPresent
     tag: "v2.20.5"
-
-  v2:
-    # -- If true, also deploy the legacy v1 frontend.
-    # This creates a separate deployment on the v2 host, alongside the default v2 frontend.
-    enabled: true
-    # -- Public URL of the legacy v1 frontend. If empty, defaults to https://v2.<first frontend ingress host>.
-    rootUrl: ""
-    image:
-      repository: ghcr.io/nebuly-ai/nebuly-frontend
-      pullPolicy: IfNotPresent
-      tag: "v1.84.8"
-    # -- Settings of the `populate-env-json` init container of the legacy v1 frontend.
-    # @default -- -
-    initContainer:
-      # -- Resources of the init container. Set to `null` for no resources.
-      resources:
-        requests:
-          cpu: 10m
-          memory: 32Mi
   podAnnotations: { }
   podLabels: { }
 
@@ -344,7 +325,7 @@ frontend:
   #   mountPath: "/etc/foo"
   #   readOnly: true
 
-  # -- Resources of the frontend containers (v2 and the legacy v1).
+  # -- Resources of the frontend container.
   resources:
     requests:
       cpu: 50m
