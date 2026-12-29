@@ -44,7 +44,7 @@ spec:
           command:
             - python
             - entrypoints/entrypoint_pre_start_models.py
-          image: "{{ .Values.primaryProcessing.image.repository }}:{{ .Values.primaryProcessing.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "inference" "image" .Values.primaryProcessing.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.primaryProcessing.image.pullPolicy }}
           env:
             {{- if .Values.fullProcessing.env }}
@@ -87,7 +87,7 @@ spec:
             {{- end }}
             - python
             - entrypoints/entrypoint_loop_jobs.py
-          image: "{{ .Values.primaryProcessing.image.repository }}:{{ .Values.primaryProcessing.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "inference" "image" .Values.primaryProcessing.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.primaryProcessing.image.pullPolicy }}
           env:
             {{- if .Values.fullProcessing.env }}

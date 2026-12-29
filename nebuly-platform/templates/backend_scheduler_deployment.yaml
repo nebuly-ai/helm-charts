@@ -37,7 +37,7 @@ spec:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.backend.securityContext | nindent 12 }}
-          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "backend" "image" .Values.backend.image "defaultTag" .Chart.AppVersion) }}"
           command:
             - python
             - -m

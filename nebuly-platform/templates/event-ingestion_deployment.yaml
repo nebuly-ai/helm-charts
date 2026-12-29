@@ -35,7 +35,7 @@ spec:
         - name: {{ .Chart.Name }}
           securityContext:
             {{- toYaml .Values.eventIngestion.securityContext | nindent 12 }}
-          image: "{{ .Values.eventIngestion.image.repository }}:{{ .Values.eventIngestion.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "eventIngestion" "image" .Values.eventIngestion.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.eventIngestion.image.pullPolicy }}
           ports:
             - name: http

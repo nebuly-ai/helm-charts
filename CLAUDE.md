@@ -8,6 +8,7 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 - `bootstrap-aws/`, `bootstrap-azure/`, `bootstrap-gcp/`: cluster prerequisites (ingress, cert-manager, GPU plugins, CSI drivers). They are optional dependencies of `nebuly-platform`, pulled in via `file://../bootstrap-<cloud>`.
 - Templates are named `<component>_<kind>.yaml` (for example `backend_deployment.yaml`). Shared logic lives in `_helpers.tpl` and `_<component>.tpl`.
 - Use the existing helpers for names, labels and annotations (`<component>.fullname`, `<component>.labels`, `nebuly-platform.annotations`, `nebuly-platform.namespace`) instead of writing them by hand.
+- Render every image of the `nebuly-platform` templates with the `nebuly-platform.image` helper, never from `image.repository` and `image.tag` directly. A new image needs its key in the `global.azure.images` comment in `values.yaml` and in `tests/images_test.yaml`.
 
 ## Checklist for every change
 

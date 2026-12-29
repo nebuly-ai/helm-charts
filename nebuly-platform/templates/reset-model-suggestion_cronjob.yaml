@@ -50,7 +50,7 @@ spec:
             - name: {{ .Chart.Name }}
               securityContext:
                 {{- toYaml .Values.primaryProcessing.securityContext | nindent 16 }}
-              image: "{{ .Values.primaryProcessing.image.repository }}:{{ .Values.primaryProcessing.image.tag | default .Chart.AppVersion }}"
+              image: "{{ include "nebuly-platform.image" (dict "root" . "key" "inference" "image" .Values.primaryProcessing.image "defaultTag" .Chart.AppVersion) }}"
               command:
                 {{- if .Values.primaryProcessing.nofileLimit }}
                 - sh

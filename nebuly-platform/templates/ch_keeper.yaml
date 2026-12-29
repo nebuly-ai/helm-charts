@@ -40,7 +40,7 @@ spec:
           {{- end }}
           containers:
             - name: clickhouse-keeper
-              image: {{ .Values.clickhouse.keeper.image.repository }}:{{ .Values.clickhouse.keeper.image.tag }}
+              image: {{ include "nebuly-platform.image" (dict "root" . "key" "clickhouseKeeper" "image" .Values.clickhouse.keeper.image) }}
               imagePullPolicy: {{ .Values.clickhouse.keeper.image.pullPolicy }}
               {{ with .Values.clickhouse.keeper.resources }}
               resources:

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.117.0
+
+### Features
+* New value `global.azure.images` (default empty): container images in the format of the Azure Kubernetes applications (`registry`, `image` and `tag` for each component). An image set there replaces the `image.repository` and `image.tag` of its component. Without it, nothing changes.
+
 ## v1.116.0
 
 ### Breaking changes
