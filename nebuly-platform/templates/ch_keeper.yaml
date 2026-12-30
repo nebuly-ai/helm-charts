@@ -51,6 +51,13 @@ spec:
                   mountPath: /var/lib/clickhouse-keeper
     volumeClaimTemplates:
       - name: data
+        # Without it, the operator deletes the volumes, and the data, with the installation.
+        reclaimPolicy: Retain
+        # The operator copies the ArgoCD tracking annotation to the volume claims, so ArgoCD would delete
+        # them with the application.
+        metadata:
+          annotations:
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
         spec:
           storageClassName: {{ .Values.clickhouse.keeper.storage.storageClassName }}
           accessModes:

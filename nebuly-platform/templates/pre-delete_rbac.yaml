@@ -1,0 +1,48 @@
+{{- $steps := include "preDelete.steps" . | fromJsonArray }}
+{{- if $steps }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "preDelete.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preDelete.labels" . | nindent 4 }}
+  annotations:
+    {{- include "preDelete.hookAnnotations" (dict "weight" -10) | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "preDelete.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preDelete.labels" . | nindent 4 }}
+  annotations:
+    {{- include "preDelete.hookAnnotations" (dict "weight" -10) | nindent 4 }}
+rules:
+  # kubectl delete --wait reads the objects and watches them until they are gone.
+  {{- range $steps }}
+  - apiGroups: [{{ .group | quote }}]
+    resources: [{{ .resource | quote }}]
+    resourceNames: {{ .objects | toJson }}
+    verbs: ["get", "list", "watch", "delete"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "preDelete.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preDelete.labels" . | nindent 4 }}
+  annotations:
+    {{- include "preDelete.hookAnnotations" (dict "weight" -10) | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "preDelete.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "preDelete.fullname" . }}
+    namespace: {{ include "nebuly-platform.namespace" . }}
+{{- end }}

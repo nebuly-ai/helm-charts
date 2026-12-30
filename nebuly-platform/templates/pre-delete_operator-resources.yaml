@@ -1,0 +1,82 @@
+{{- $steps := include "preDelete.steps" . | fromJsonArray }}
+{{- if $steps }}
+{{- /*
+Only the ClickHouse and Kafka operators can remove the finalizers of these objects, and Helm deletes
+the operators first: without this Job, ClickHouse keeps running after an uninstall, and the namespace
+cannot be deleted.
+*/}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "preDelete.fullname" . }}
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "preDelete.labels" . | nindent 4 }}
+  annotations:
+    {{- include "preDelete.hookAnnotations" (dict "weight" 0) | nindent 4 }}
+spec:
+  {{- with include "nebuly-platform.jobTtl" (dict "root" $) }}
+  {{- . | nindent 2 }}
+  {{- end }}
+  backoffLimit: 2
+  # Past the timeouts of all the kubectl commands.
+  activeDeadlineSeconds: {{ add (mul (len $steps) 600) 60 }}
+  template:
+    metadata:
+      {{- with include "nebuly-platform.podAnnotations" (dict "root" $ "values" nil) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "preDelete.labels" . | nindent 8 }}
+        {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" nil) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "preDelete.fullname" . }}
+      automountServiceAccountToken: true
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.kubectl.podSecurityContext | nindent 8 }}
+      # One after the other: each container waits until its objects are gone.
+      {{- range $i, $step := $steps }}
+      {{- if and (eq $i 0) (gt (len $steps) 1) }}
+      initContainers:
+      {{- end }}
+      {{- if eq $i (sub (len $steps) 1 | int) }}
+      containers:
+      {{- end }}
+        - name: {{ $step.name }}
+          {{- include "nebuly-platform.kubectlContainer" $ | nindent 10 }}
+          command:
+            - kubectl
+            - delete
+            - {{ printf "%s.%s" $step.resource $step.group }}
+            {{- range $step.objects }}
+            - {{ . }}
+            {{- end }}
+            - --namespace={{ include "nebuly-platform.namespace" $ }}
+            - --ignore-not-found=true
+            - --wait=true
+            - --timeout=600s
+      {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

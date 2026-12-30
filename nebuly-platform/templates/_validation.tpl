@@ -50,7 +50,6 @@
 {{- $messages = append $messages (include "chart.validateValues.preUpgrade.activeDeadlineSeconds" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "jobDefaults" "settings" .Values.jobDefaults)) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "primaryProcessing.cronJob" "settings" .Values.primaryProcessing.cronJob)) -}}
-{{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "monitoring.cronJob" "settings" .Values.monitoring.cronJob)) -}}
 {{- $messages = append $messages (include "chart.validateValues.jobSettings" (dict "path" "clickhouse.backups.cronJob" "settings" .Values.clickhouse.backups.cronJob)) -}}
 {{/* Azure OpenAI */}}
 {{- $messages = append $messages (include "chart.validateValues.apiModelProvider" .) -}}

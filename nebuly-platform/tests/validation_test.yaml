@@ -634,9 +634,9 @@ tests:
       - failedTemplate: {errorPattern: "jobDefaults.ttlSecondsAfterFinished\n  `ttlSecondsAfterFinished` should be a non-negative integer"}
 
   - it: rejects a history limit that is not an integer
-    set: {monitoring.cronJob.failedJobsHistoryLimit: 1.5}
+    set: {primaryProcessing.cronJob.failedJobsHistoryLimit: 1.5}
     asserts:
-      - failedTemplate: {errorPattern: "monitoring.cronJob.failedJobsHistoryLimit\n  `failedJobsHistoryLimit` should be a non-negative integer"}
+      - failedTemplate: {errorPattern: "primaryProcessing.cronJob.failedJobsHistoryLimit\n  `failedJobsHistoryLimit` should be a non-negative integer"}
 
   - it: rejects a history limit given as a string
     set: {clickhouse.backups.cronJob.successfulJobsHistoryLimit: "two"}
