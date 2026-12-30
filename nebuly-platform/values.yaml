@@ -74,7 +74,9 @@ backend:
     # -- If true, enable the user anonymization feature. It masks user identifiers in the 
     # database and API responses using the provided key.
     enableUserAnonymization: false
-    # -- The key used to anonymize user identifiers. It must be a 32-character hexadecimal string.
+    # -- The key used to anonymize user identifiers. With ClickHouse, it must be a 64-character
+    # hexadecimal string (you can generate one with `openssl rand -hex 32`). With PostgreSQL, keep the
+    # key of an existing installation: the stored user identifiers depend on it.
     userAnonymizationKey: ""
     # -- A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects.
     scriptProjectIds: [ ]

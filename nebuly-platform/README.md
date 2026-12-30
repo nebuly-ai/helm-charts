@@ -494,7 +494,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | backend.settings.realTenant | string | `""` | The tenant used for the platform's internal operations. |
 | backend.settings.scriptProjectIds | list | `[]` | A list of project IDs for which the scripts execution is enabled. If empty, the feature will be disabled for all projects. |
 | backend.settings.taxonomyRoleConfig | string | `"nebuly:admin"` | Minimum taxonomy role, formatted as `<tenant>:<role>;<tenant>:<role>`. The role is the lowest privilege allowed; more-privileged roles are also allowed. |
-| backend.settings.userAnonymizationKey | string | `""` | The key used to anonymize user identifiers. It must be a 32-character hexadecimal string. |
+| backend.settings.userAnonymizationKey | string | `""` | The key used to anonymize user identifiers. With ClickHouse, it must be a 64-character hexadecimal string (you can generate one with `openssl rand -hex 32`). With PostgreSQL, keep the key of an existing installation: the stored user identifiers depend on it. |
 | backend.startupProbe | object | `{"failureThreshold":36,"httpGet":{"path":"/healthz","port":"http"},"periodSeconds":10}` | Startup probe of the backend. Liveness and readiness checks only start once it succeeds, so a slow start (migrations, model loading) does not get the pod killed. The default allows up to 6 minutes. Set it to null to disable it. |
 | backend.tolerations | list | `[]` |  |
 | backend.volumeMounts | list | `[]` |  |
