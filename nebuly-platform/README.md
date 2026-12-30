@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.117.0](https://img.shields.io/badge/Version-1.117.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.116.1](https://img.shields.io/badge/Version-1.116.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -301,7 +301,7 @@ A `pre-delete` hook, the `<release>-pre-delete` Job, first deletes ClickHouse an
 the chart deploys them, and waits until they are gone. It usually takes one or two minutes, and needs
 the ClickHouse and Strimzi operators to be running. If the hook fails, the rest of the release is not
 deleted: check the logs of the Job and of the operators, then run the command again. Upgrade to
-v1.117.0 or later before you uninstall: older versions do not have the hook.
+v1.116.1 or later before you uninstall: older versions do not have the hook.
 
 ArgoCD runs it as a `PreDelete` hook from version 3.3. Older versions ignore it: turn off the self-heal
 of the application, delete ClickHouse and the topics by hand, then delete the application:
@@ -765,7 +765,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | interactionsAccessControl.openDetailsMode | string | `"disabled"` | Possible values: "disabled", "reason". When set to "reason", the users that are allowed to access the interactions details will need to provide a reason for accessing them. |
 | interactionsAccessControl.openDetailsRoles | list | `["member","admin"]` | The roles that are subject to the open details mode when the access control is enabled.  If the openDetailsMode is set to "reason", the users with the specified roles will be able to access the interactions details only if they provide a reason.  If the openDetailsMode is set to "disabled", the users with the specified roles won't be able to access the interactions details. |
 | interactionsAccessControl.redactedRoles | list | `["viewer","member","admin"]` | The roles for which the input/output fields of the interactions are redacted when the access control is enabled. |
-| jobDefaults | object | - | Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid` (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups). |
+| jobDefaults | object | - | Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid` (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can override these in their own `cronJob` value (primaryProcessing, clickhouse.backups). |
 | jobDefaults.concurrencyPolicy | string | `""` | `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace. |
 | jobDefaults.failedJobsHistoryLimit | string | `nil` | Number of failed finished Jobs to keep per CronJob. |
 | jobDefaults.successfulJobsHistoryLimit | string | `nil` | Number of successful finished Jobs to keep per CronJob. |
@@ -864,16 +864,6 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | mcpServer.sentry.environment | string | `""` | The name of the Sentry environment. |
 | mcpServer.service | object | `{"port":80,"type":"ClusterIP"}` | Service of the MCP server deployment. |
 | mcpServer.tolerations | list | `[]` |  |
-| monitoring | object | - | Settings related to the Monitoring CronJob. |
-| monitoring.cronJob | object | - | Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`, `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`. Empty or null values are not set. |
-| monitoring.customerName | string | `""` | The name of the customer displayed in the monitoring alerts. |
-| monitoring.env | list | `[]` | Additional environment variables, in the standard Kubernetes format. Example: - name: MY_ENV_VAR   value: "my-value" |
-| monitoring.excludeJobs | string | `""` | Comma-separated list of job names to be excluded from monitoring. |
-| monitoring.includeJobs | string | `""` | Comma-separated list of job names to be included in monitoring. |
-| monitoring.proxyUrl | string | `""` | The URL of the proxy to use for sending alerts. |
-| monitoring.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"256Mi"}}` | Resources of the monitoring container. |
-| monitoring.schedule | string | `"0 22 * * *"` | The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule. |
-| monitoring.timezone | string | `""` | The timezone of the CronJob. If not provided, the default timezone of the Kubernetes cluster will be used. |
 | namespaceOverride | string | `""` | Override the namespace. |
 | openAi | object | - | Optional configuration for the OpenAI integration. If enabled, the specified models on the OpenAI resource will be used to process the collected data. Both OpenAI and Azure OpenAI are supported. |
 | openAi.apiKey | string | `""` | The primary API Key of the OpenAI resource, used for authentication. To be provided only when not using an existing secret (see openAi.existingSecret value below). |

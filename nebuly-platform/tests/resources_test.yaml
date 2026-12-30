@@ -13,7 +13,6 @@ templates:
   - event-ingestion_deployment.yaml
   - frontend_deployment.yaml
   - frontend_configmap.yaml
-  - monitoring_cronjob.yaml
   - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
   - ch_installation.yaml
   - ch-backup_cronjob.yaml
@@ -65,17 +64,6 @@ tests:
           value:
             cpu: 50m
             memory: 128Mi
-
-  - it: requests memory for the monitoring CronJob
-    template: monitoring_cronjob.yaml
-    set:
-      monitoring.enabled: true
-    asserts:
-      - equal:
-          path: spec.jobTemplate.spec.template.spec.containers[0].resources.requests
-          value:
-            cpu: 50m
-            memory: 256Mi
 
   - it: requests memory for the system log cleanup CronJob
     template: cleanup-clickhouse-sytem-log-tables_cronjob.yaml

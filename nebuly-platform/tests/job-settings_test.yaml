@@ -9,7 +9,6 @@ release:
   namespace: nebuly
 templates:
   - primary-process-all_cronjob.yaml
-  - monitoring_cronjob.yaml
   - reprocess-all_cronjob.yaml
   - ch-backup_cronjob.yaml
   - ch-backup_restore_cronjob.yaml
@@ -126,16 +125,6 @@ tests:
       - equal:
           path: spec.jobTemplate.spec.ttlSecondsAfterFinished
           value: 600
-
-  - it: overrides the monitoring CronJob settings
-    set:
-      monitoring.enabled: true
-      monitoring.cronJob.failedJobsHistoryLimit: 5
-    template: monitoring_cronjob.yaml
-    asserts:
-      - equal:
-          path: spec.failedJobsHistoryLimit
-          value: 5
 
   - it: keeps the Forbid of the ClickHouse CronJobs over jobDefaults
     set:

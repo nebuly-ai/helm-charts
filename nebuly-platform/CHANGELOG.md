@@ -1,6 +1,11 @@
 # Changelog
 
-## v1.117.0
+## v1.116.1
+
+### Breaking changes
+* Remove the monitoring CronJob (`job-monitoring`) and the `monitoring` values. It was disabled by default, and its image is no longer published.
+  * If you did not set `monitoring.enabled: true`, nothing changes.
+  * If you did, the upgrade deletes the CronJob. Remove the `monitoring` block from your values: the chart now ignores it.
 
 ### Changes
 * The ClickHouse operator keeps the ClickHouse volumes when ClickHouse is deleted, or when you lower its number of replicas. Before, it deleted them. ArgoCD no longer deletes them with the application either. The upgrade does not restart ClickHouse. Delete the volumes you do not need by hand: see "Uninstalling the Chart" in the README.

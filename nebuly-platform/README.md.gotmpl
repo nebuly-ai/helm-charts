@@ -306,7 +306,7 @@ A `pre-delete` hook, the `<release>-pre-delete` Job, first deletes ClickHouse an
 the chart deploys them, and waits until they are gone. It usually takes one or two minutes, and needs
 the ClickHouse and Strimzi operators to be running. If the hook fails, the rest of the release is not
 deleted: check the logs of the Job and of the operators, then run the command again. Upgrade to
-v1.117.0 or later before you uninstall: older versions do not have the hook.
+v1.116.1 or later before you uninstall: older versions do not have the hook.
 
 ArgoCD runs it as a `PreDelete` hook from version 3.3. Older versions ignore it: turn off the self-heal
 of the application, delete ClickHouse and the topics by hand, then delete the application:

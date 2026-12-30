@@ -24,7 +24,7 @@ podAnnotations: { }
 # -- Defaults of every Job and CronJob of the chart. Empty or null values are not set, and the
 # Kubernetes default applies. The CronJobs that the chart runs with `concurrencyPolicy: Forbid`
 # (ClickHouse backups and restore, system log cleanup) keep it. The scheduled CronJobs can
-# override these in their own `cronJob` value (primaryProcessing, monitoring, clickhouse.backups).
+# override these in their own `cronJob` value (primaryProcessing, clickhouse.backups).
 # @default -- -
 jobDefaults:
   # -- `concurrencyPolicy` of the CronJobs: Allow, Forbid or Replace.
@@ -949,72 +949,6 @@ primaryProcessing:
     - effect: NoSchedule
       key: nvidia.com/gpu
       operator: Exists
-  nodeSelector: { }
-
-# -- Settings related to the Monitoring CronJob.
-# @default -- -
-monitoring:
-  enabled: false
-  # -- The schedule of the CronJob. The format is the same as the Kubernetes CronJob schedule.
-  schedule: "0 22 * * *" # Every day at 10:00 PM
-  # -- Settings of the CronJob, which override `jobDefaults`: `concurrencyPolicy`,
-  # `successfulJobsHistoryLimit`, `failedJobsHistoryLimit` and `ttlSecondsAfterFinished`.
-  # Empty or null values are not set.
-  # @default -- -
-  cronJob:
-    concurrencyPolicy: ""
-    successfulJobsHistoryLimit: null
-    failedJobsHistoryLimit: null
-    ttlSecondsAfterFinished: null
-  # -- The timezone of the CronJob.
-  # If not provided, the default timezone of the Kubernetes cluster will be used.
-  timezone: ""
-  backoffLimit: 1
-  activeDeadlineSeconds: 3600 # 1 hour
-
-  # -- The name of the customer displayed in the monitoring alerts.
-  customerName: ""
-  # -- The URL of the proxy to use for sending alerts.
-  proxyUrl: ""
-  # -- Comma-separated list of job names to be excluded from monitoring.
-  excludeJobs: ""
-  # -- Comma-separated list of job names to be included in monitoring.
-  includeJobs: ""
-  # -- Additional environment variables, in the standard Kubernetes format.
-  # Example:
-  # - name: MY_ENV_VAR
-  #   value: "my-value"
-  env: [ ]
-
-    
-  image:
-    repository: ghcr.io/nebuly-ai/nebuly-monitoring
-    pullPolicy: IfNotPresent
-    tag: v0.6.4
-
-  securityContext:
-    runAsNonRoot: true
-    allowPrivilegeEscalation: false
-    capabilities:
-      drop:
-        - "ALL"
-
-  podAnnotations: { }
-  podLabels: { }
-  podSecurityContext:
-    runAsNonRoot: true
-    fsGroup: 101
-
-  # -- Resources of the monitoring container.
-  resources:
-    requests:
-      cpu: 50m
-      memory: 256Mi
-    limits:
-      memory: 512Mi
-
-  affinity: { }
-  tolerations: [ ]
   nodeSelector: { }
 
 imagePullSecrets: [ ]
