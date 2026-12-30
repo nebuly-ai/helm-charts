@@ -367,43 +367,12 @@ app.kubernetes.io/component: nebuly-frontend
 http://{{ include "frontend.fullname" . }}.{{ include "nebuly-platform.namespace" . }}.svc.cluster.local:{{ .Values.frontend.service.port }}
 {{- end }}
 
-{{- define "frontend.v2.host" -}}
-{{- if .Values.frontend.v2.rootUrl -}}
-{{- (urlParse .Values.frontend.v2.rootUrl).host -}}
-{{- else -}}
-v2.{{ (index .Values.frontend.ingress.hosts 0).host }}
-{{- end -}}
-{{- end }}
-
-{{- define "frontend.v2.url" -}}
-{{- if .Values.frontend.v2.rootUrl -}}
-{{- .Values.frontend.v2.rootUrl -}}
-{{- else -}}
-https://v2.{{ (index .Values.frontend.ingress.hosts 0).host }}
-{{- end -}}
-{{- end }}
-
 {{- define "frontend.corsOrigins" -}}
 {{- $origins := list -}}
 {{- if .Values.frontend.rootUrl -}}
 {{- $origins = append $origins .Values.frontend.rootUrl -}}
 {{- end -}}
-{{- if .Values.frontend.v2.enabled -}}
-{{- $legacy := include "frontend.v2.url" . -}}
-{{- if not (has $legacy $origins) -}}
-{{- $origins = append $origins $legacy -}}
-{{- end -}}
-{{- end -}}
 {{- $origins | toJson -}}
-{{- end }}
-
-{{- define "frontend-v2.labels" -}}
-{{- include "frontend-v2.selectorLabels" . }}
-{{- end }}
-
-{{- define "frontend-v2.selectorLabels" -}}
-{{- include "nebuly-platform.selectorLabels" . }}
-app.kubernetes.io/component: nebuly-frontend-v2
 {{- end }}
 
 {{- define "frontend.fullname" -}}

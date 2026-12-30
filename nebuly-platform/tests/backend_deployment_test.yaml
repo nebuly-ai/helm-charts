@@ -768,21 +768,12 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: CORS_ALLOW_ORIGINS
-            value: '["https://extra.example.com","https://platform.example.com","https://v2.app.example.com"]'
+            value: '["https://extra.example.com","https://platform.example.com"]'
 
-  - it: uses the explicit legacy frontend URL in CORS origins
+  - it: ignores the removed legacy frontend values in CORS origins
     set:
+      frontend.v2.enabled: true
       frontend.v2.rootUrl: https://legacy.example.com
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: CORS_ALLOW_ORIGINS
-            value: '["https://platform.example.com","https://legacy.example.com"]'
-
-  - it: only uses the root URL in CORS origins when the legacy frontend is disabled
-    set:
-      frontend.v2.enabled: false
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

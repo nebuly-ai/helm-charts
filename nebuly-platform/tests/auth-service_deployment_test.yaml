@@ -439,7 +439,6 @@ tests:
   - it: merges auth CORS origins with the frontend origins
     set:
       auth.corsAllowOrigins: ["https://extra.example.com"]
-      frontend.v2.enabled: false
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env

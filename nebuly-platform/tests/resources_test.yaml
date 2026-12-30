@@ -12,7 +12,6 @@ templates:
   - backend_scheduler_deployment.yaml
   - event-ingestion_deployment.yaml
   - frontend_deployment.yaml
-  - frontend_v2_deployment.yaml
   - frontend_configmap.yaml
   - monitoring_cronjob.yaml
   - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
@@ -58,7 +57,7 @@ tests:
             cpu: 50m
             memory: 128Mi
 
-  - it: requests memory for the legacy v1 frontend
+  - it: requests memory for the frontend
     template: frontend_deployment.yaml
     asserts:
       - equal:
@@ -66,29 +65,6 @@ tests:
           value:
             cpu: 50m
             memory: 128Mi
-
-  - it: requests resources for the v2 frontend and its init container
-    template: frontend_v2_deployment.yaml
-    asserts:
-      - equal:
-          path: spec.template.spec.containers[0].resources.requests
-          value:
-            cpu: 50m
-            memory: 128Mi
-      - equal:
-          path: spec.template.spec.initContainers[0].resources
-          value:
-            requests:
-              cpu: 10m
-              memory: 32Mi
-
-  - it: sets no frontend init container resources when null
-    template: frontend_v2_deployment.yaml
-    set:
-      frontend.v2.initContainer.resources: null
-    asserts:
-      - notExists:
-          path: spec.template.spec.initContainers[0].resources
 
   - it: requests memory for the monitoring CronJob
     template: monitoring_cronjob.yaml

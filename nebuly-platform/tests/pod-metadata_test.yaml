@@ -10,7 +10,6 @@ release:
 templates:
   - backend_deployment.yaml
   - frontend_deployment.yaml
-  - frontend_v2_deployment.yaml
   - frontend_configmap.yaml
   - redis_deployment.yaml
   - alloy_daemonset.yaml
@@ -66,7 +65,6 @@ tests:
           value: frontend
     templates:
       - frontend_deployment.yaml
-      - frontend_v2_deployment.yaml
 
   - it: tags the Redis pods
     template: redis_deployment.yaml
