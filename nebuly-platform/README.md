@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.116.0](https://img.shields.io/badge/Version-1.116.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.117.0](https://img.shields.io/badge/Version-1.117.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -297,6 +297,46 @@ helm uninstall my-release
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
+A `pre-delete` hook, the `<release>-pre-delete` Job, first deletes ClickHouse and the Kafka topics, if
+the chart deploys them, and waits until they are gone. It usually takes one or two minutes, and needs
+the ClickHouse and Strimzi operators to be running. If the hook fails, the rest of the release is not
+deleted: check the logs of the Job and of the operators, then run the command again. Upgrade to
+v1.117.0 or later before you uninstall: older versions do not have the hook.
+
+ArgoCD runs it as a `PreDelete` hook from version 3.3. Older versions ignore it: turn off the self-heal
+of the application, delete ClickHouse and the topics by hand, then delete the application:
+
+```bash
+kubectl -n <namespace> delete clickhouseinstallation,clickhousekeeperinstallation my-release-clickhouse --ignore-not-found
+kubectl -n <namespace> delete kafkatopic -l strimzi.io/cluster=my-release-kafka
+```
+
+The hook is not rendered when `preUpgrade.enabled` or `preDelete.enabled` is false. If you apply the
+chart with `helm template` and `kubectl apply`, one of them **must** be false: the hook would run as a
+plain Job, and delete ClickHouse and the Kafka topics as soon as you apply it.
+
+### Data that stays
+
+The volumes of ClickHouse and Kafka are not deleted. If you install the chart again with the same
+release name and namespace, ClickHouse uses its volumes again, with their data. Its replicated
+tables can be read-only for about a minute after the start.
+
+Kafka does not start on the volumes of a previous install, and the uninstall deletes its topics, with
+the events not processed yet. So delete its volumes before you install the chart again:
+
+```bash
+kubectl -n <namespace> delete pvc -l strimzi.io/cluster=my-release-kafka
+```
+
+To delete the ClickHouse data too, which **cannot be undone**:
+
+```bash
+kubectl -n <namespace> delete pvc -l clickhouse.altinity.com/chi=my-release-clickhouse
+kubectl -n <namespace> delete pvc -l clickhouse-keeper.altinity.com/chk=my-release-clickhouse
+```
+
+### Hook resources that stay
+
 The resources of the pre-upgrade hook and of the models sync hooks are not part of the release and
 can stay, including the `<release>-models-sync-credentials` Secret. Remove them with:
 
@@ -379,7 +419,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | auth.image.repository | string | `"ghcr.io/nebuly-ai/nebuly-tenant-registry"` |  |
 | auth.image.tag | string | `"v1.32.0"` |  |
 | auth.ingress | object | - | Ingress configuration for the login endpoints. |
-| auth.jwtSigningKey | string | `""` | Private RSA Key used for signing JWT tokens. Required only if not using an existing secret (see auth.existingSecret value below). |
+| auth.jwtSigningKey | string | `""` | Private RSA Key, in PEM format, used for signing JWT tokens. Required only if not using an existing secret (see auth.existingSecret value below). You can generate one with `openssl genrsa 4096`. Changing it logs out all the users. |
 | auth.ldap | object | `{"activeDirectoryRoot":"","adminPassword":"","adminUsername":"","attributeMapping":"","enabled":false,"existingSecret":{"adminPasswordKey":"","adminUsernameKey":"","name":""},"groupObjectClass":"","host":"","port":"389","roleMapping":"","searchBase":"","userSearchFilter":""}` | LDAP authentication configuration. |
 | auth.ldap.activeDirectoryRoot | string | `""` | Optional directory root for the LDAP server. |
 | auth.ldap.adminPassword | string | `""` | The password of the LDAP user with permissions to perform LDAP searches. To be provided only when not using an existing secret (see auth ldap.existingSecret value below). |
@@ -850,6 +890,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | postUpgrade | object | `{"migrateInteractionEdits":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}},"refreshRoTables":{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}}` | Post-upgrade hooks settings. |
 | postUpgrade.migrateInteractionEdits | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that migrates the interaction edits logs. |
 | postUpgrade.refreshRoTables | object | `{"enabled":false,"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m"}}}` | If True, run a post-install job that runs a full refresh of the backend RO tables. |
+| preDelete.enabled | string | `nil` | If true, an uninstall first deletes ClickHouse and the Kafka topics, while their operators are still running. When empty, `preUpgrade.enabled`. Set it to false if you apply the chart with `helm template` and `kubectl apply`: the hook would run as a plain Job, and delete ClickHouse and the topics at once. |
 | preUpgrade | object | `{"activeDeadlineSeconds":3600,"backendMigrations":{"resources":{}},"enabled":true,"onlyWhenImagesChange":true,"workerMigrations":{"resources":{}}}` | Pre-upgrade hook settings. See the Upgrades section of the README. |
 | preUpgrade.activeDeadlineSeconds | int | `3600` | Seconds each migration Job, and each of the two steps of the Job that stops the workloads, can run before it fails, which fails the upgrade. |
 | preUpgrade.backendMigrations.resources | object | `{}` | Resources of the backend migrations Job. When empty, `backend.resources`. |
@@ -931,6 +972,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | slackBot.tolerations | list | `[]` |  |
 | strimzi.enabled | bool | `false` |  |
 | strimzi.generatePodDisruptionBudget | bool | `false` |  |
+| strimzi.resources.limits.memory | string | `"512Mi"` |  |
 | strimzi.resources.requests.cpu | string | `"50m"` |  |
 | telemetry.alloy | object | - | Settings of the Grafana Alloy log collector, which replaces Promtail. It runs on every node and collects only the logs of Nebuly's containers, for the in-cluster Loki (`loki.enabled`) and, with `sendLogs`, for Nebuly. The deprecated `telemetry.promtail.enabled` and `telemetry.promtail.sendLogs` are still honored when set. |
 | telemetry.alloy.enabled | bool | `true` | If True, deploy the Alloy log collector. It is only deployed when the logs have a destination: `loki.enabled` or `telemetry.alloy.sendLogs`. |

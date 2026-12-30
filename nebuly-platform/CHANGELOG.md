@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.117.0
+
+### Changes
+* The ClickHouse operator keeps the ClickHouse volumes when ClickHouse is deleted, or when you lower its number of replicas. Before, it deleted them. ArgoCD no longer deletes them with the application either. The upgrade does not restart ClickHouse. Delete the volumes you do not need by hand: see "Uninstalling the Chart" in the README.
+* The Strimzi operator can use up to 512Mi of memory, instead of 384Mi. The upgrade restarts the operator, not Kafka. If you set `strimzi.resources.limits.memory`, nothing changes.
+
+### Fixes
+* `helm uninstall` with `clickhouse.enabled` left ClickHouse running, and its namespace could not be deleted. The Kafka topics deployed by the chart could block the namespace too. A `pre-delete` hook now deletes them first, while their operators are still running. Upgrade to this version before you uninstall: the hook is part of the installed release.
+  * ArgoCD runs the hook from version 3.3. With older versions, follow the manual steps in the README.
+  * If you apply the chart with `helm template` and `kubectl apply`, keep `preUpgrade.enabled: false`, as the README already asks, or set `preDelete.enabled: false`. Otherwise the hook runs as a plain Job, and deletes ClickHouse and the Kafka topics.
+* `auth.jwtSigningKey` is now used: the chart ignored it, and every login failed unless you added a key by hand. If you use `auth.existingSecret.name`, or did not set `auth.jwtSigningKey`, nothing changes.
+  * If you set it and also added a different `jwt-key` to the `<release>-auth-service` Secret by hand, the upgrade replaces that key, and the users have to log in again. To avoid it, set `auth.jwtSigningKey` to the key in use.
+
 ## v1.116.0
 
 ### Breaking changes

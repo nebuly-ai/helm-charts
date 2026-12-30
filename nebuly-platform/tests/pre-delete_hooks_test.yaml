@@ -1,0 +1,208 @@
+suite: pre-delete hook
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+release:
+  name: nebuly
+  namespace: nebuly
+templates:
+  - pre-delete_rbac.yaml
+  - pre-delete_operator-resources.yaml
+tests:
+  - it: renders no hook without ClickHouse and with an external Kafka
+    set:
+      clickhouse.enabled: false
+      kafka.external: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no hook when the pre-upgrade hooks are disabled, as with kubectl apply
+    set:
+      clickhouse.enabled: true
+      kafka.external: false
+      preUpgrade.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: can be enabled without the pre-upgrade hooks
+    set:
+      clickhouse.enabled: true
+      preUpgrade.enabled: false
+      preDelete.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: pre-delete_operator-resources.yaml
+
+  - it: renders no hook when disabled
+    set:
+      clickhouse.enabled: true
+      kafka.external: false
+      preDelete.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs before the uninstall, the permissions first
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "-10"
+            helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+            argocd.argoproj.io/hook: PreDelete
+            argocd.argoproj.io/sync-wave: "-10"
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+        template: pre-delete_rbac.yaml
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-delete
+            helm.sh/hook-weight: "0"
+            helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+            argocd.argoproj.io/hook: PreDelete
+            argocd.argoproj.io/sync-wave: "0"
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+        template: pre-delete_operator-resources.yaml
+
+  - it: deletes ClickHouse, then the keeper
+    template: pre-delete_operator-resources.yaml
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].command
+          value: [kubectl, delete, clickhouseinstallations.clickhouse.altinity.com, nebuly-clickhouse, --namespace=nebuly, --ignore-not-found=true, --wait=true, --timeout=600s]
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [kubectl, delete, clickhousekeeperinstallations.clickhouse-keeper.altinity.com, nebuly-clickhouse, --namespace=nebuly, --ignore-not-found=true, --wait=true, --timeout=600s]
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: nebuly-pre-delete
+
+  - it: deletes only ClickHouse without the keeper
+    template: pre-delete_operator-resources.yaml
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+      clickhouse.keeper.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 1
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: delete-clickhouse
+
+  - it: can delete only the ClickHouse objects of the release
+    template: pre-delete_rbac.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+      clickhouse.keeper.enabled: true
+    asserts:
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["clickhouse.altinity.com"]
+              resources: ["clickhouseinstallations"]
+              resourceNames: ["nebuly-clickhouse"]
+              verbs: ["get", "list", "watch", "delete"]
+            - apiGroups: ["clickhouse-keeper.altinity.com"]
+              resources: ["clickhousekeeperinstallations"]
+              resourceNames: ["nebuly-clickhouse"]
+              verbs: ["get", "list", "watch", "delete"]
+
+  - it: has no permission on the keeper when it is disabled
+    template: pre-delete_rbac.yaml
+    documentSelector:
+      path: kind
+      value: Role
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+      clickhouse.keeper.enabled: false
+    asserts:
+      - lengthEqual:
+          path: rules
+          count: 1
+
+  - it: uses the pull secrets, and the node settings of the backend
+    template: pre-delete_operator-resources.yaml
+    set:
+      clickhouse.enabled: true
+      kafka.external: true
+      imagePullSecrets: [{name: pull}]
+      backend.nodeSelector: {pool: main}
+      backend.tolerations: [{key: dedicated, operator: Exists}]
+    asserts:
+      - equal:
+          path: spec.template.spec.imagePullSecrets
+          value: [{name: pull}]
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value: {pool: main}
+      - equal:
+          path: spec.template.spec.tolerations
+          value: [{key: dedicated, operator: Exists}]
+
+  - it: deletes the Kafka topics of the chart last
+    template: pre-delete_operator-resources.yaml
+    set:
+      clickhouse.enabled: true
+      clickhouse.keeper.enabled: true
+      kafka.external: false
+      kafka.topicEventsMain.name: my-events
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: delete-clickhouse
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: delete-keeper
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [kubectl, delete, kafkatopics.kafka.strimzi.io, my-events, events-retry-1, events-retry-2, events-retry-3, events-dlq, --namespace=nebuly, --ignore-not-found=true, --wait=true, --timeout=600s]
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 1860
+
+  - it: deletes only the Kafka topics without ClickHouse
+    set:
+      clickhouse.enabled: false
+      clickhouse.keeper.enabled: false
+      kafka.external: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.initContainers
+        template: pre-delete_operator-resources.yaml
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: delete-topics
+        template: pre-delete_operator-resources.yaml
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["kafka.strimzi.io"]
+              resources: ["kafkatopics"]
+              resourceNames: [events-main, events-retry-1, events-retry-2, events-retry-3, events-dlq]
+              verbs: ["get", "list", "watch", "delete"]
+        template: pre-delete_rbac.yaml
+        documentSelector:
+          path: kind
+          value: Role

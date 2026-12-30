@@ -302,6 +302,46 @@ helm uninstall my-release
 
 The command removes all the Kubernetes components associated with the chart and deletes the release.
 
+A `pre-delete` hook, the `<release>-pre-delete` Job, first deletes ClickHouse and the Kafka topics, if
+the chart deploys them, and waits until they are gone. It usually takes one or two minutes, and needs
+the ClickHouse and Strimzi operators to be running. If the hook fails, the rest of the release is not
+deleted: check the logs of the Job and of the operators, then run the command again. Upgrade to
+v1.117.0 or later before you uninstall: older versions do not have the hook.
+
+ArgoCD runs it as a `PreDelete` hook from version 3.3. Older versions ignore it: turn off the self-heal
+of the application, delete ClickHouse and the topics by hand, then delete the application:
+
+```bash
+kubectl -n <namespace> delete clickhouseinstallation,clickhousekeeperinstallation my-release-clickhouse --ignore-not-found
+kubectl -n <namespace> delete kafkatopic -l strimzi.io/cluster=my-release-kafka
+```
+
+The hook is not rendered when `preUpgrade.enabled` or `preDelete.enabled` is false. If you apply the
+chart with `helm template` and `kubectl apply`, one of them **must** be false: the hook would run as a
+plain Job, and delete ClickHouse and the Kafka topics as soon as you apply it.
+
+### Data that stays
+
+The volumes of ClickHouse and Kafka are not deleted. If you install the chart again with the same
+release name and namespace, ClickHouse uses its volumes again, with their data. Its replicated
+tables can be read-only for about a minute after the start.
+
+Kafka does not start on the volumes of a previous install, and the uninstall deletes its topics, with
+the events not processed yet. So delete its volumes before you install the chart again:
+
+```bash
+kubectl -n <namespace> delete pvc -l strimzi.io/cluster=my-release-kafka
+```
+
+To delete the ClickHouse data too, which **cannot be undone**:
+
+```bash
+kubectl -n <namespace> delete pvc -l clickhouse.altinity.com/chi=my-release-clickhouse
+kubectl -n <namespace> delete pvc -l clickhouse-keeper.altinity.com/chk=my-release-clickhouse
+```
+
+### Hook resources that stay
+
 The resources of the pre-upgrade hook and of the models sync hooks are not part of the release and
 can stay, including the `<release>-models-sync-credentials` Secret. Remove them with:
 

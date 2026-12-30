@@ -1396,8 +1396,9 @@ auth:
     #    hosts:
     #      - chart-example.local
 
-  # -- Private RSA Key used for signing JWT tokens. Required only if not using an existing secret
-  # (see auth.existingSecret value below).
+  # -- Private RSA Key, in PEM format, used for signing JWT tokens. Required only if not using an
+  # existing secret (see auth.existingSecret value below). You can generate one with
+  # `openssl genrsa 4096`. Changing it logs out all the users.
   jwtSigningKey: ""
   # -- Number of days before a refresh token expires due to inactivity.
   # Determines how long a user can remain logged in without activity before being required to log in again.
@@ -1716,6 +1717,13 @@ preUpgrade:
     # -- Resources of the backend migrations Job. When empty, `backend.resources`.
     resources: { }
 
+preDelete:
+  # -- If true, an uninstall first deletes ClickHouse and the Kafka topics, while their operators are
+  # still running. When empty, `preUpgrade.enabled`. Set it to false if you apply the chart with
+  # `helm template` and `kubectl apply`: the hook would run as a plain Job, and delete ClickHouse and
+  # the topics at once.
+  enabled:
+
 # -- Post-upgrade hooks settings.
 postUpgrade:
   # -- If True, run a post-install job that runs a full refresh of the backend RO tables.
@@ -1751,6 +1759,9 @@ strimzi:
   resources:
     requests:
       cpu: 50m
+    limits:
+      # The operator gets close to the default of the subchart (384Mi) with a single Kafka cluster.
+      memory: 512Mi
 
 clickhouse:
   enabled: false

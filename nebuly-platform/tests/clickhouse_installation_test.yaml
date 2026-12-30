@@ -336,6 +336,13 @@ tests:
           path: spec.templates.volumeClaimTemplates[0].name
           value: data
       - equal:
+          path: spec.templates.volumeClaimTemplates[0].reclaimPolicy
+          value: Retain
+      - equal:
+          path: spec.templates.volumeClaimTemplates[0].metadata.annotations
+          value:
+            argocd.argoproj.io/sync-options: Prune=false,Delete=false
+      - equal:
           path: spec.templates.volumeClaimTemplates[0].spec.storageClassName
           value: fast-ssd
       - equal:
