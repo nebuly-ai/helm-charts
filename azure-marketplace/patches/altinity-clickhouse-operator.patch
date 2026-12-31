@@ -1,0 +1,49 @@
+--- a/charts/altinity-clickhouse-operator/templates/generated/Deployment-clickhouse-operator.yaml
++++ b/charts/altinity-clickhouse-operator/templates/generated/Deployment-clickhouse-operator.yaml
+@@ -74,7 +74,7 @@
+             sizeLimit: 1Mi
+       containers:
+         - name: {{ .Chart.Name }}
+-          image: {{ if .Values.operator.image.registry }}{{ .Values.operator.image.registry | trimSuffix "/" }}/{{ end }}{{ .Values.operator.image.repository }}:{{ include "altinity-clickhouse-operator.operator.tag" . }}
++          image: "{{ .Values.global.azure.images.clickhouseOperator.registry }}/{{ .Values.global.azure.images.clickhouseOperator.image }}:{{ .Values.global.azure.images.clickhouseOperator.tag }}"
+           imagePullPolicy: {{ .Values.operator.image.pullPolicy }}
+           volumeMounts:
+             - name: etc-clickhouse-operator-folder
+@@ -164,7 +164,7 @@
+           {{- end }}
+ {{ if .Values.metrics.enabled }}
+         - name: metrics-exporter
+-          image: {{ if .Values.metrics.image.registry }}{{ .Values.metrics.image.registry | trimSuffix "/" }}/{{ end }}{{ .Values.metrics.image.repository }}:{{ include "altinity-clickhouse-operator.metrics.tag" . }}
++          image: "{{ .Values.global.azure.images.clickhouseMetricsExporter.registry }}/{{ .Values.global.azure.images.clickhouseMetricsExporter.image }}:{{ .Values.global.azure.images.clickhouseMetricsExporter.tag }}"
+           imagePullPolicy: {{ .Values.metrics.image.pullPolicy }}
+           volumeMounts:
+             - name: etc-clickhouse-operator-folder
+--- a/charts/altinity-clickhouse-operator/templates/hooks/crd-install-job.yaml
++++ b/charts/altinity-clickhouse-operator/templates/hooks/crd-install-job.yaml
+@@ -50,19 +50,15 @@
+       {{- end }}
+       containers:
+       - name: crd-install
+-        image: "{{ .Values.crdHook.image.repository }}:{{ .Values.crdHook.image.tag }}"
++        image: "{{ .Values.global.azure.images.kubectl.registry }}/{{ .Values.global.azure.images.kubectl.image }}:{{ .Values.global.azure.images.kubectl.tag }}"
+         imagePullPolicy: {{ .Values.crdHook.image.pullPolicy | default "IfNotPresent" }}
+         command:
+-        - /bin/sh
+-        - -c
+-        - |
+-          set -e
+-          echo "Installing/Updating ClickHouse Operator CRDs..."
+-          for crd_file in /crds/*/*.yaml; do
+-            echo "Applying $(basename $crd_file)..."
+-            kubectl apply --server-side=true --force-conflicts -f "$crd_file"
+-          done
+-          echo "CRD installation completed successfully"
++        - kubectl
++        - apply
++        - --server-side=true
++        - --force-conflicts
++        - --filename=/crds/1
++        - --filename=/crds/2
+         volumeMounts:
+         - name: crds-1
+           mountPath: /crds/1

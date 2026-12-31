@@ -647,3 +647,19 @@ tests:
     set: {primaryProcessing.cronJob.concurrencyPolicy: forbid}
     asserts:
       - failedTemplate: {errorPattern: "primaryProcessing.cronJob.concurrencyPolicy"}
+
+  # ---------------------------------------------------------------- images
+  - it: accepts complete images in global.azure.images
+    set: {global.azure.images: {backend: {registry: registry.example.com, image: backend, tag: 1.0.0}}}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects incomplete images in global.azure.images
+    set:
+      global.azure.images:
+        backend: {registry: registry.example.com, image: backend}
+        frontend: {image: frontend, tag: 1.0.0}
+        redis: {registry: registry.example.com, tag: 1.0.0}
+        slackBot: {registry: registry.example.com, image: slack-bot, tag: 1.0.0}
+    asserts:
+      - failedTemplate: {errorPattern: "values: global.azure.images\n  each image requires `registry`, `image` and `tag`: backend, frontend, redis"}

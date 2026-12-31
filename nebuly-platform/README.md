@@ -1,6 +1,6 @@
 # Nebuly Platform
 
-![Version: 1.116.0](https://img.shields.io/badge/Version-1.116.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 1.117.0](https://img.shields.io/badge/Version-1.117.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 
 Helm chart for installing Nebuly's Platform on Kubernetes.
 
@@ -665,6 +665,7 @@ kubectl -n <namespace> delete serviceaccount,role,rolebinding,job,cronjob,secret
 | fullProcessing.replicaCount | int | `1` | Number of full-processing replicas. Must be 0 or 1. Set it to 0 to stop the processing without removing the Deployment. |
 | fullProcessing.settings.processingDelaySeconds | int | `0` | Seconds of delay between processing. |
 | fullProcessing.shmSize | string | `"1Gi"` | Size of the memory-backed `/dev/shm` volume mounted in the full-processing pod. Required by the processing pipeline (e.g. LLM inference) that relies on shared memory. Note: a memory-backed emptyDir counts against the container memory limit. Set to empty/null to disable the volume. |
+| global.azure.images | object | `{}` | Container images in the format of the Azure Kubernetes applications. An image set here replaces the `image.repository` and `image.tag` of its component. Each one requires `registry`, `image` and `tag`. Images not set here keep their own values. Keys: `backend`, `frontend`, `eventIngestion`, `ingestionWorker`, `inference`, `modelsSync`, `tenantRegistry`, `mcpServer`, `remoteAccess`, `slackBot`, `monitoring`, `redis`, `kubectl`, `alloy`, `clickhouse`, `clickhouseBackup`, `clickhouseKeeper`. The images of the subcharts are not covered. |
 | google | object | - | Google Agent Platform integration for LLM tasks. Mutually exclusive with `openAi.enabled`. |
 | google.enabled | bool | `false` | If true, use Google as the API model provider. |
 | google.location | string | `"global"` | GCP region or multi-region (e.g. `europe-west1`). |

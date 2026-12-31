@@ -44,6 +44,8 @@
 {{- end -}}
 {{- $messages = append $messages (include "chart.validateValues.kafka.externalWithStrimzi" .) -}}
 {{- end -}}
+{{/* Images */}}
+{{- $messages = append $messages (include "chart.validateValues.global.azure.images" .) -}}
 {{/* Bootstrap charts */}}
 {{- $messages = append $messages (include "chart.validateValues.bootstrap" .) -}}
 {{/* Jobs */}}
@@ -455,6 +457,20 @@ values: backend.settings.multiTenancyMode
 {{- if or (empty $table) (eq $table $backendTable) (eq $table $workerTable) -}}
 values: backend.settings.commonAlembicTable
   `commonAlembicTable` is required and must differ from the backend and ingestion worker alembic tables ({{ $backendTable }}, {{ $workerTable }})
+{{- end -}}
+{{- end -}}
+
+{{- define "chart.validateValues.global.azure.images" -}}
+{{- $invalid := list -}}
+{{- range $key, $image := ((.Values.global).azure).images -}}
+{{- $image = $image | default dict -}}
+{{- if not (and $image.registry $image.image $image.tag) -}}
+{{- $invalid = append $invalid $key -}}
+{{- end -}}
+{{- end -}}
+{{- if $invalid -}}
+values: global.azure.images
+  each image requires `registry`, `image` and `tag`: {{ join ", " $invalid }}
 {{- end -}}
 {{- end -}}
 

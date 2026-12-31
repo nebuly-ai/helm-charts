@@ -4,6 +4,23 @@ namespaceOverride: ""
 # -- Extra annotations that will be added to all resources.
 annotations: { }
 
+global:
+  azure:
+    # -- Container images in the format of the Azure Kubernetes applications. An image set here
+    # replaces the `image.repository` and `image.tag` of its component. Each one requires
+    # `registry`, `image` and `tag`. Images not set here keep their own values. Keys: `backend`,
+    # `frontend`, `eventIngestion`, `ingestionWorker`, `inference`, `modelsSync`,
+    # `tenantRegistry`, `mcpServer`, `remoteAccess`, `slackBot`, `monitoring`, `redis`, `kubectl`,
+    # `alloy`, `clickhouse`, `clickhouseBackup`, `clickhouseKeeper`. The images of the subcharts
+    # are not covered.
+    images: { }
+    # Example:
+    # images:
+    #   backend:
+    #     registry: registry.example.com/nebuly
+    #     image: nebuly-backend
+    #     tag: v1.0.0
+
 # -- Extra Kubernetes objects to deploy with the release, for resources the chart does not
 # template itself (for example an HTTPRoute, an ExternalSecret, a PodDisruptionBudget or a
 # GKE ComputeClass). Each item is either a map or a string, and both are rendered as

@@ -1,0 +1,105 @@
+# Defaults of the package, merged over the values of nebuly-platform.
+
+# Placeholders for the required values: the packaging tool renders the chart with its defaults,
+# and the chart rejects empty ones. The installation form must ask for all of them.
+frontend:
+  rootUrl: https://platform.example.com
+  backendApiUrl: https://platform.example.com/backend
+  authApiUrl: https://platform.example.com/backend/auth
+  ingress:
+    enabled: true
+backend:
+  ingress:
+    enabled: true
+    annotations:
+      nginx.ingress.kubernetes.io/rewrite-target: /$2
+eventIngestion:
+  rootPath: /event-ingestion
+  ingress:
+    enabled: true
+    annotations:
+      nginx.ingress.kubernetes.io/rewrite-target: /$2
+auth:
+  # The first login needs an administrator.
+  adminUserEnabled: true
+  adminUserUsername: admin@example.com
+  adminUserPassword: placeholder # gitleaks:allow
+  ingress:
+    enabled: true
+    annotations:
+      nginx.ingress.kubernetes.io/rewrite-target: /auth/$2
+      nginx.ingress.kubernetes.io/use-regex: "true"
+  postgresServer: postgres.example.com
+  postgresUser: placeholder
+  postgresPassword: placeholder # gitleaks:allow
+analyticDatabase:
+  server: postgres.example.com
+  user: placeholder
+  password: placeholder # gitleaks:allow
+openAi:
+  enabled: true
+  endpoint: https://openai.example.com
+  apiKey: placeholder # gitleaks:allow
+  tier1ModelDeployment: placeholder
+  tier2ModelDeployment: placeholder
+  tier3ModelDeployment: placeholder
+aiModels:
+  registry: azure_storage
+  azure:
+    storageAccountName: placeholder
+    storageContainerName: placeholder
+    tenantId: placeholder
+    managedIdentityClientId: placeholder
+  sync:
+    enabled: true
+    source:
+      clientId: placeholder
+      clientSecret: placeholder # gitleaks:allow
+telemetry:
+  tenant: placeholder
+  apiKey: placeholder # gitleaks:allow
+  alloy:
+    enabled: false
+clickhouse:
+  enabled: true
+  auth:
+    nebulyUser:
+      password: placeholder # gitleaks:allow
+    backupsUser:
+      password: placeholder # gitleaks:allow
+redis:
+  auth:
+    password: placeholder # gitleaks:allow
+
+# Components in the package.
+strimzi:
+  enabled: true
+altinity-clickhouse-operator:
+  secret:
+    password: placeholder # gitleaks:allow
+  crdHook:
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65532
+      runAsGroup: 65532
+
+# In the package, off by default.
+remoteAccess:
+  enabled: false
+
+# Taints of GPU node pools: the one of the NVIDIA device plugin, and the one AKS documents.
+primaryProcessing:
+  tolerations:
+    - key: nvidia.com/gpu
+      operator: Exists
+      effect: NoSchedule
+    - key: sku
+      operator: Equal
+      value: gpu
+      effect: NoSchedule
+
+# Not in the package. Alloy is off above.
+loki:
+  enabled: false
+collector:
+  enabled: false

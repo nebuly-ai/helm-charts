@@ -44,7 +44,7 @@ spec:
                 name: {{ include "clickhouse.fullname" . }}-backups
           containers:
             - name: clickhouse-server
-              image: "{{ .Values.clickhouse.image.repository }}:{{ .Values.clickhouse.image.tag }}"
+              image: "{{ include "nebuly-platform.image" (dict "root" . "key" "clickhouse" "image" .Values.clickhouse.image) }}"
               imagePullPolicy: {{ .Values.clickhouse.backups.image.pullPolicy }}
               env:
                 - name: CLICKHOUSE_PORT

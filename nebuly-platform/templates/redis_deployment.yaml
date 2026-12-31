@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - name: redis
-          image: {{ .Values.redis.image.repository }}:{{ .Values.redis.image.tag }}
+          image: {{ include "nebuly-platform.image" (dict "root" . "key" "redis" "image" .Values.redis.image) }}
           imagePullPolicy: {{ .Values.redis.image.pullPolicy }}
           command: ["/bin/sh", "-c"]
           args:

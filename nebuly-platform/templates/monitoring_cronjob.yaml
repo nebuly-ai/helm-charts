@@ -44,7 +44,7 @@ spec:
             - name: {{ .Chart.Name }}
               securityContext:
                 {{- toYaml .Values.monitoring.securityContext | nindent 16 }}
-              image: "{{ .Values.monitoring.image.repository }}:{{ .Values.monitoring.image.tag | default .Chart.AppVersion }}"
+              image: "{{ include "nebuly-platform.image" (dict "root" . "key" "monitoring" "image" .Values.monitoring.image "defaultTag" .Chart.AppVersion) }}"
               imagePullPolicy: {{ .Values.monitoring.image.pullPolicy }}
               env:
                 - name: CUSTOMER_NAME

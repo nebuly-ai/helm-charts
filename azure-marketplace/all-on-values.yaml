@@ -1,0 +1,38 @@
+# Turns on everything the package includes. Used only by check.sh.
+remoteAccess:
+  enabled: true
+  apiToken: placeholder # gitleaks:allow
+telemetry:
+  tenant: placeholder
+  apiKey: placeholder # gitleaks:allow
+clickhouse:
+  replicas: 1
+  backups:
+    enabled: true
+    remoteStorage: azure_storage
+    restore:
+      enabled: true
+    azure:
+      storageAccountName: placeholder
+      storageContainerName: placeholder
+      storageAccountKey: placeholder # gitleaks:allow
+fullProcessing:
+  enabled: true
+reprocessing:
+  all: { enabled: true }
+  interactions: { enabled: true }
+  modelSuggestions: { enabled: true }
+  spawnEnrichInteractionNullFullAction: { enabled: true }
+  modelIssues: { enabled: true }
+  userIntelligence: { enabled: true }
+  cleanTopics: { enabled: true }
+  dataRetention: { enabled: true, projectId: placeholder }
+ingestion:
+  generateDbEvents:
+    enabled: true
+    tenant: placeholder
+    startDate: "2026-01-01T00:00:00"
+    endDate: "2026-01-02T00:00:00"
+postUpgrade:
+  refreshRoTables: { enabled: true }
+  migrateInteractionEdits: { enabled: true }

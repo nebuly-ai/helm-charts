@@ -14,11 +14,11 @@ app.kubernetes.io/component: nebuly-pre-upgrade
 {{- end }}
 
 {{- define "preUpgrade.backendImage" -}}
-{{- printf "%s:%s" .Values.backend.image.repository (.Values.backend.image.tag | default .Chart.AppVersion) }}
+{{- include "nebuly-platform.image" (dict "root" . "key" "backend" "image" .Values.backend.image "defaultTag" .Chart.AppVersion) }}
 {{- end }}
 
 {{- define "preUpgrade.workerImage" -}}
-{{- printf "%s:%s" .Values.ingestionWorker.image.repository (.Values.ingestionWorker.image.tag | default .Chart.AppVersion) }}
+{{- include "nebuly-platform.image" (dict "root" . "key" "ingestionWorker" "image" .Values.ingestionWorker.image "defaultTag" .Chart.AppVersion) }}
 {{- end }}
 
 {{/*

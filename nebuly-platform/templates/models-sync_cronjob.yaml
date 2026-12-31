@@ -54,7 +54,7 @@ spec:
             - name: {{ .Chart.Name }}
               securityContext:
                 {{- toYaml .Values.aiModels.sync.securityContext | nindent 16 }}
-              image: "{{ .Values.aiModels.sync.image.repository }}:{{ .Values.aiModels.sync.image.tag | default .Chart.AppVersion }}"
+              image: "{{ include "nebuly-platform.image" (dict "root" . "key" "modelsSync" "image" .Values.aiModels.sync.image "defaultTag" .Chart.AppVersion) }}"
               command:
                 - models-sync
                 - {{ .Values.aiModels.modelInferenceInteractions.name }}:{{ .Values.aiModels.modelInferenceInteractions.version }}

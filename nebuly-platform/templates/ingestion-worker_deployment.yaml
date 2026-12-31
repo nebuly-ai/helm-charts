@@ -41,7 +41,7 @@ spec:
           command:
             - python
             - entrypoints/entrypoint_pre_start.py
-          image: "{{ .Values.ingestionWorker.image.repository }}:{{ .Values.ingestionWorker.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "ingestionWorker" "image" .Values.ingestionWorker.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.ingestionWorker.image.pullPolicy }}
           env:
             {{- include "ingestionWorker.commonEnv" (merge (dict "otelServiceName" "nebuly-ingestion-worker") .) | nindent 12 }}
@@ -58,7 +58,7 @@ spec:
           command:
             - python
             - entrypoints/entrypoint.py
-          image: "{{ .Values.ingestionWorker.image.repository }}:{{ .Values.ingestionWorker.image.tag | default .Chart.AppVersion }}"
+          image: "{{ include "nebuly-platform.image" (dict "root" . "key" "ingestionWorker" "image" .Values.ingestionWorker.image "defaultTag" .Chart.AppVersion) }}"
           imagePullPolicy: {{ .Values.ingestionWorker.image.pullPolicy }}
           env:
             {{- include "ingestionWorker.commonEnv" (merge (dict "otelServiceName" "nebuly-ingestion-worker") .) | nindent 12 }}

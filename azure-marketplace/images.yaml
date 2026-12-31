@@ -1,0 +1,21 @@
+# Images of the package, written to `global.azure.images`.
+# from: value of nebuly-platform with the `repository` and `tag` of the image.
+# repository, tag: set the image here. A `tag` next to `from` replaces only the tag.
+backend: { from: backend.image }
+frontend: { from: frontend.image }
+eventIngestion: { from: eventIngestion.image }
+ingestionWorker: { from: ingestionWorker.image }
+inference: { from: primaryProcessing.image }
+modelsSync: { from: aiModels.sync.image }
+tenantRegistry: { from: auth.image }
+remoteAccess: { from: remoteAccess.image }
+redis: { from: redis.image }
+kubectl: { from: kubectl.image }
+clickhouse: { from: clickhouse.image }
+clickhouseBackup: { from: clickhouse.backups.image }
+clickhouseOperator: { repository: altinity/clickhouse-operator, tag: 0.27.3 }
+clickhouseMetricsExporter: { repository: altinity/metrics-exporter, tag: 0.27.3 }
+strimziOperator: { repository: quay.io/strimzi/operator, tag: 0.45.1 }
+# The operator requires an image for every Kafka version it supports. They all use this one, the
+# default version of the operator.
+kafka: { repository: quay.io/strimzi/kafka, tag: 0.45.1-kafka-3.9.1 }
