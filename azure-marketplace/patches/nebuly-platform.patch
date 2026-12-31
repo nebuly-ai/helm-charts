@@ -1,0 +1,30 @@
+--- a/templates/_helpers.tpl
++++ b/templates/_helpers.tpl
+@@ -663,7 +663,7 @@
+ {{- if $override -}}
+ {{ $override.registry }}/{{ $override.image }}:{{ $override.tag }}
+ {{- else -}}
+-{{ .image.repository }}:{{ .image.tag | default .defaultTag }}
++{{- fail (printf "global.azure.images.%s is not set: this package does not include the component" .key) -}}
+ {{- end -}}
+ {{- end -}}
+ 
+--- a/templates/auth-service_deployment.yaml
++++ b/templates/auth-service_deployment.yaml
+@@ -304,14 +304,14 @@
+             - name: auth-service-secret
+               readOnly: true
+               mountPath: "/app/resources/private-key.pem"
+-              subPath: {{ .Values.auth.existingSecret.jwtSigningKey | default "jwt-key" }}
++              subPath: jwt-key
+           {{- with .Values.auth.volumeMounts }}
+             {{- toYaml . | nindent 12 }}
+           {{- end }}
+       volumes:
+         - name: auth-service-secret
+           secret:
+-            secretName: {{ (tpl .Values.auth.existingSecret.name . ) | default (include "authService.fullname" .) }}
++            secretName: {{ include "authService.fullname" . }}-jwt-key
+       {{- with .Values.auth.volumes }}
+         {{- toYaml . | nindent 8 }}
+       {{- end }}

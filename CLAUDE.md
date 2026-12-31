@@ -6,6 +6,7 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 
 - `nebuly-platform/`: the main chart. Published to GHCR, Docker Hub and GAR.
 - `bootstrap-aws/`, `bootstrap-azure/`, `bootstrap-gcp/`: cluster prerequisites (ingress, cert-manager, GPU plugins, CSI drivers). They are optional dependencies of `nebuly-platform`, pulled in via `file://../bootstrap-<cloud>`.
+- `azure-marketplace/`: scripts that build the Azure package from `nebuly-platform`. See its `README.md`.
 - Templates are named `<component>_<kind>.yaml` (for example `backend_deployment.yaml`). Shared logic lives in `_helpers.tpl` and `_<component>.tpl`.
 - Use the existing helpers for names, labels and annotations (`<component>.fullname`, `<component>.labels`, `nebuly-platform.annotations`, `nebuly-platform.namespace`) instead of writing them by hand.
 - Render every image of the `nebuly-platform` templates with the `nebuly-platform.image` helper, never from `image.repository` and `image.tag` directly. A new image needs its key in the `global.azure.images` comment in `values.yaml` and in `tests/images_test.yaml`.
@@ -19,7 +20,8 @@ Public repository of Helm charts used by customers to install Nebuly Platform. A
 5. **Bootstrap charts**: if a bootstrap chart's version changes, update its range in `nebuly-platform/Chart.yaml` and run `helm dependency update nebuly-platform`.
 6. **CHANGELOG**: only if the change is notable (see Changelog).
 7. **Terraform modules**: if the change renames, removes or rejects a value, changes a default, or bumps a subchart, check the values templates of the Terraform modules (see Terraform modules) and tell the user which ones need to change.
-8. **Cluster test**: test the change on a throwaway minikube cluster before opening the PR (see Cluster tests).
+8. **Azure package**: if the change touches images, subcharts or required values, run `azure-marketplace/build.sh` and `azure-marketplace/check.sh`.
+9. **Cluster test**: test the change on a throwaway minikube cluster before opening the PR (see Cluster tests).
 
 ## Versioning
 

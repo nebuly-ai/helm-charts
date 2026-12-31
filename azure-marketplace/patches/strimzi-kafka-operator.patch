@@ -1,0 +1,84 @@
+--- a/charts/strimzi-kafka-operator/templates/060-Deployment-strimzi-cluster-operator.yaml
++++ b/charts/strimzi-kafka-operator/templates/060-Deployment-strimzi-cluster-operator.yaml
+@@ -58,7 +58,7 @@
+             name: {{ .Values.logConfigMap }}
+       containers:
+         - name: strimzi-cluster-operator
+-          image: {{ template "strimzi.image" (set . "key" "") }}
++          image: {{ .Values.global.azure.images.strimziOperator.registry }}/{{ .Values.global.azure.images.strimziOperator.image }}:{{ .Values.global.azure.images.strimziOperator.tag }}
+           ports:
+             - containerPort: 8080
+               name: http
+@@ -93,17 +93,11 @@
+               value: {{ .Values.operationTimeoutMs | quote }}
+             {{- template "strimzi.kafka.image.map" . }}
+             - name: STRIMZI_DEFAULT_TOPIC_OPERATOR_IMAGE
+-              value: {{ template "strimzi.image" (set . "key" "topicOperator") }}
++              value: {{ .Values.global.azure.images.strimziOperator.registry }}/{{ .Values.global.azure.images.strimziOperator.image }}:{{ .Values.global.azure.images.strimziOperator.tag }}
+             - name: STRIMZI_DEFAULT_USER_OPERATOR_IMAGE
+-              value: {{ template "strimzi.image" (set . "key" "userOperator") }}
++              value: {{ .Values.global.azure.images.strimziOperator.registry }}/{{ .Values.global.azure.images.strimziOperator.image }}:{{ .Values.global.azure.images.strimziOperator.tag }}
+             - name: STRIMZI_DEFAULT_KAFKA_INIT_IMAGE
+-              value: {{ template "strimzi.image" (set . "key" "kafkaInit") }}
+-            - name: STRIMZI_DEFAULT_KAFKA_BRIDGE_IMAGE
+-              value: {{ template "strimzi.image" (set . "key" "kafkaBridge") }}
+-            - name: STRIMZI_DEFAULT_KANIKO_EXECUTOR_IMAGE
+-              value: {{ template "strimzi.image" (set . "key" "kanikoExecutor") }}
+-            - name: STRIMZI_DEFAULT_MAVEN_BUILDER
+-              value: {{ template "strimzi.image" (set . "key" "mavenBuilder") }}
++              value: {{ .Values.global.azure.images.strimziOperator.registry }}/{{ .Values.global.azure.images.strimziOperator.image }}:{{ .Values.global.azure.images.strimziOperator.tag }}
+             - name: STRIMZI_OPERATOR_NAMESPACE
+               valueFrom:
+                 fieldRef:
+--- a/charts/strimzi-kafka-operator/templates/_kafka_image_map.tpl
++++ b/charts/strimzi-kafka-operator/templates/_kafka_image_map.tpl
+@@ -6,31 +6,31 @@
+ {{/* Generate the kafka image map */}}
+ {{- define "strimzi.kafka.image.map" }}
+             - name: STRIMZI_DEFAULT_KAFKA_EXPORTER_IMAGE
+-              value: {{ template "strimzi.image" (merge . (dict "key" "kafkaExporter" "tagSuffix" "-kafka-3.9.1")) }}
++              value: {{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+             - name: STRIMZI_DEFAULT_CRUISE_CONTROL_IMAGE
+-              value: {{ template "strimzi.image" (merge . (dict "key" "cruiseControl" "tagSuffix" "-kafka-3.9.1")) }}
++              value: {{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+             - name: STRIMZI_KAFKA_IMAGES
+               value: |                 
+-                3.8.0={{ template "strimzi.image" (merge . (dict "key" "kafka" "tagSuffix" "-kafka-3.8.0")) }}
+-                3.8.1={{ template "strimzi.image" (merge . (dict "key" "kafka" "tagSuffix" "-kafka-3.8.1")) }}
+-                3.9.0={{ template "strimzi.image" (merge . (dict "key" "kafka" "tagSuffix" "-kafka-3.9.0")) }}
+-                3.9.1={{ template "strimzi.image" (merge . (dict "key" "kafka" "tagSuffix" "-kafka-3.9.1")) }}
++                3.8.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.8.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+             - name: STRIMZI_KAFKA_CONNECT_IMAGES
+               value: |                 
+-                3.8.0={{ template "strimzi.image" (merge . (dict "key" "kafkaConnect" "tagSuffix" "-kafka-3.8.0")) }}
+-                3.8.1={{ template "strimzi.image" (merge . (dict "key" "kafkaConnect" "tagSuffix" "-kafka-3.8.1")) }}
+-                3.9.0={{ template "strimzi.image" (merge . (dict "key" "kafkaConnect" "tagSuffix" "-kafka-3.9.0")) }}
+-                3.9.1={{ template "strimzi.image" (merge . (dict "key" "kafkaConnect" "tagSuffix" "-kafka-3.9.1")) }}
++                3.8.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.8.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+             - name: STRIMZI_KAFKA_MIRROR_MAKER_IMAGES
+               value: |                 
+-                3.8.0={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker" "tagSuffix" "-kafka-3.8.0")) }}
+-                3.8.1={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker" "tagSuffix" "-kafka-3.8.1")) }}
+-                3.9.0={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker" "tagSuffix" "-kafka-3.9.0")) }}
+-                3.9.1={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker" "tagSuffix" "-kafka-3.9.1")) }}
++                3.8.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.8.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+             - name: STRIMZI_KAFKA_MIRROR_MAKER_2_IMAGES
+               value: |                 
+-                3.8.0={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker2" "tagSuffix" "-kafka-3.8.0")) }}
+-                3.8.1={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker2" "tagSuffix" "-kafka-3.8.1")) }}
+-                3.9.0={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker2" "tagSuffix" "-kafka-3.9.0")) }}
+-                3.9.1={{ template "strimzi.image" (merge . (dict "key" "kafkaMirrorMaker2" "tagSuffix" "-kafka-3.9.1")) }}
++                3.8.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.8.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.0={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
++                3.9.1={{ .Values.global.azure.images.kafka.registry }}/{{ .Values.global.azure.images.kafka.image }}:{{ .Values.global.azure.images.kafka.tag }}
+ {{- end -}}

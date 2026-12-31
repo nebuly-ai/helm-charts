@@ -1,0 +1,13 @@
+# Placeholders, to replace before the bundle is built: applicationName, publisher, version and
+# registryServer.
+applicationName: com.example.platform
+publisher: "Example"
+description: "Nebuly platform on an existing AKS cluster."
+version: 0.0.1 # Must be #.#.#. It is the version of the package, not of the chart.
+helmChart: "./nebuly-platform"
+clusterArmTemplate: "./mainTemplate.json"
+uiDefinition: "./createUIDefinition.json"
+registryServer: "example.azurecr.io"
+extensionRegistrationParameters:
+  defaultScope: "cluster"
+  namespace: "nebuly"

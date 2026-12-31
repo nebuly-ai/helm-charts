@@ -1,0 +1,15 @@
+{{- /* Created only on install, so upgrades keep the same key. */ -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "authService.fullname" . }}-jwt-key
+  namespace: {{ include "nebuly-platform.namespace" . }}
+  labels:
+    {{- include "authService.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": pre-install
+    "helm.sh/hook-weight": "-10"
+    {{- include "nebuly-platform.annotations" . | nindent 4 }}
+type: Opaque
+stringData:
+  jwt-key: {{ genPrivateKey "rsa" | quote }}

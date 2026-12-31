@@ -1,0 +1,323 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "clusterResourceId": {
+      "type": "string",
+      "metadata": {
+        "description": "The resource ID of the existing AKS cluster."
+      }
+    },
+    "extensionResourceName": {
+      "type": "string",
+      "metadata": {
+        "description": "The name of the extension."
+      }
+    },
+    "domain": {
+      "type": "string",
+      "metadata": {
+        "description": "The domain of the platform, such as nebuly.contoso.com. It must point to the ingress controller of the cluster."
+      }
+    },
+    "ingressClassName": {
+      "type": "string",
+      "metadata": {
+        "description": "The class of an NGINX ingress controller already installed in the cluster."
+      }
+    },
+    "tlsSecretName": {
+      "type": "string",
+      "metadata": {
+        "description": "The Kubernetes TLS secret with the certificate of the domain, in the nebuly namespace. When a cert-manager issuer is set, cert-manager creates it."
+      }
+    },
+    "certManagerClusterIssuer": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The ClusterIssuer that issues the certificate. Leave it empty to provide the TLS secret yourself."
+      }
+    },
+    "adminEmail": {
+      "type": "string",
+      "metadata": {
+        "description": "The username of the first administrator of the platform."
+      }
+    },
+    "adminPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "The password of the first administrator of the platform."
+      }
+    },
+    "postgresServer": {
+      "type": "string",
+      "metadata": {
+        "description": "The host name of the PostgreSQL server, which the cluster must reach."
+      }
+    },
+    "postgresUser": {
+      "type": "string",
+      "metadata": {
+        "description": "A user that owns both databases."
+      }
+    },
+    "postgresPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "The password of the PostgreSQL user."
+      }
+    },
+    "postgresAuthDatabase": {
+      "type": "string",
+      "metadata": {
+        "description": "An existing database for users and settings."
+      }
+    },
+    "postgresAnalyticsDatabase": {
+      "type": "string",
+      "metadata": {
+        "description": "An existing database for analytics data."
+      }
+    },
+    "openAiEndpoint": {
+      "type": "string",
+      "metadata": {
+        "description": "The endpoint of the Azure OpenAI resource, such as https://contoso.openai.azure.com/."
+      }
+    },
+    "openAiApiKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "An API key of the Azure OpenAI resource."
+      }
+    },
+    "openAiTier1Deployment": {
+      "type": "string",
+      "metadata": {
+        "description": "The name of the model deployment for complex tasks."
+      }
+    },
+    "openAiTier2Deployment": {
+      "type": "string",
+      "metadata": {
+        "description": "The name of the model deployment for medium-complexity tasks."
+      }
+    },
+    "openAiTier3Deployment": {
+      "type": "string",
+      "metadata": {
+        "description": "The name of the model deployment for simple tasks."
+      }
+    },
+    "modelsStorageAccount": {
+      "type": "string",
+      "metadata": {
+        "description": "An existing storage account, where the AI models are copied."
+      }
+    },
+    "modelsStorageContainer": {
+      "type": "string",
+      "metadata": {
+        "description": "An existing blob container of the storage account."
+      }
+    },
+    "modelsIdentityClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "The client ID of a managed identity assigned to the cluster nodes, such as the kubelet identity. It needs the Storage Blob Data Contributor role on the storage account."
+      }
+    },
+    "modelsRegistryClientId": {
+      "type": "string",
+      "metadata": {
+        "description": "The client ID provided by Nebuly to download the AI models."
+      }
+    },
+    "modelsRegistryClientSecret": {
+      "type": "securestring",
+      "metadata": {
+        "description": "The client secret provided by Nebuly to download the AI models."
+      }
+    },
+    "gpuNodePool": {
+      "type": "string",
+      "metadata": {
+        "description": "The name of the node pool with NVIDIA GPUs. The cluster also needs the NVIDIA device plugin."
+      }
+    },
+    "nebulyTenant": {
+      "type": "string",
+      "metadata": {
+        "description": "The tenant code provided by Nebuly."
+      }
+    },
+    "nebulyApiKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "The API key provided by Nebuly."
+      }
+    },
+    "remoteAccessEnabled": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Installs an agent that lets Nebuly access the platform for support."
+      }
+    },
+    "remoteAccessToken": {
+      "type": "securestring",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The token provided by Nebuly for the remote support agent."
+      }
+    },
+    "clickhousePassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "A new password for the ClickHouse database installed in the cluster."
+      }
+    },
+    "redisPassword": {
+      "type": "securestring",
+      "metadata": {
+        "description": "A new password for the Redis instance installed in the cluster."
+      }
+    },
+    "backupsEnabled": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Backs up ClickHouse to a storage account every 4 hours. Recommended for production."
+      }
+    },
+    "backupsStorageAccount": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "An existing storage account for the backups."
+      }
+    },
+    "backupsStorageContainer": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "An existing blob container of the storage account."
+      }
+    },
+    "backupsStorageKey": {
+      "type": "securestring",
+      "defaultValue": "",
+      "metadata": {
+        "description": "An access key of the storage account."
+      }
+    }
+  },
+  "variables": {
+    "plan-name": "DONOTMODIFY",
+    "plan-publisher": "DONOTMODIFY",
+    "plan-offerID": "DONOTMODIFY",
+    "releaseTrain": "DONOTMODIFY",
+    "clusterExtensionTypeName": "DONOTMODIFY",
+    "origin": "[format('https://{0}', parameters('domain'))]",
+    "root": "[format('{0}/', variables('origin'))]",
+    "noSettings": {},
+    "settings": {
+      "frontend.rootUrl": "[variables('origin')]",
+      "frontend.backendApiUrl": "[uri(variables('root'), 'backend')]",
+      "frontend.authApiUrl": "[uri(variables('root'), 'backend/auth')]",
+      "frontend.ingress.className": "[parameters('ingressClassName')]",
+      "frontend.ingress.hosts[0].host": "[parameters('domain')]",
+      "frontend.ingress.hosts[0].paths[0].path": "/",
+      "frontend.ingress.hosts[0].paths[0].pathType": "Prefix",
+      "frontend.ingress.tls[0].secretName": "[parameters('tlsSecretName')]",
+      "frontend.ingress.tls[0].hosts[0]": "[parameters('domain')]",
+      "backend.ingress.className": "[parameters('ingressClassName')]",
+      "backend.ingress.hosts[0].host": "[parameters('domain')]",
+      "backend.ingress.hosts[0].paths[0].path": "/backend(/|$)(.*)",
+      "backend.ingress.hosts[0].paths[0].pathType": "ImplementationSpecific",
+      "backend.ingress.tls[0].secretName": "[parameters('tlsSecretName')]",
+      "backend.ingress.tls[0].hosts[0]": "[parameters('domain')]",
+      "auth.ingress.className": "[parameters('ingressClassName')]",
+      "auth.ingress.hosts[0].host": "[parameters('domain')]",
+      "auth.ingress.hosts[0].paths[0].path": "/backend/auth(/|$)(.*)",
+      "auth.ingress.hosts[0].paths[0].pathType": "ImplementationSpecific",
+      "auth.ingress.tls[0].secretName": "[parameters('tlsSecretName')]",
+      "auth.ingress.tls[0].hosts[0]": "[parameters('domain')]",
+      "eventIngestion.ingress.className": "[parameters('ingressClassName')]",
+      "eventIngestion.ingress.hosts[0].host": "[parameters('domain')]",
+      "eventIngestion.ingress.hosts[0].paths[0].path": "/event-ingestion(/|$)(.*)",
+      "eventIngestion.ingress.hosts[0].paths[0].pathType": "ImplementationSpecific",
+      "eventIngestion.ingress.tls[0].secretName": "[parameters('tlsSecretName')]",
+      "eventIngestion.ingress.tls[0].hosts[0]": "[parameters('domain')]",
+      "auth.adminUserUsername": "[parameters('adminEmail')]",
+      "auth.postgresServer": "[parameters('postgresServer')]",
+      "auth.postgresUser": "[parameters('postgresUser')]",
+      "auth.postgresDatabase": "[parameters('postgresAuthDatabase')]",
+      "analyticDatabase.server": "[parameters('postgresServer')]",
+      "analyticDatabase.user": "[parameters('postgresUser')]",
+      "analyticDatabase.name": "[parameters('postgresAnalyticsDatabase')]",
+      "openAi.endpoint": "[parameters('openAiEndpoint')]",
+      "openAi.tier1ModelDeployment": "[parameters('openAiTier1Deployment')]",
+      "openAi.tier2ModelDeployment": "[parameters('openAiTier2Deployment')]",
+      "openAi.tier3ModelDeployment": "[parameters('openAiTier3Deployment')]",
+      "aiModels.azure.storageAccountName": "[parameters('modelsStorageAccount')]",
+      "aiModels.azure.storageContainerName": "[parameters('modelsStorageContainer')]",
+      "aiModels.azure.tenantId": "[subscription().tenantId]",
+      "aiModels.azure.managedIdentityClientId": "[parameters('modelsIdentityClientId')]",
+      "aiModels.sync.source.clientId": "[parameters('modelsRegistryClientId')]",
+      "primaryProcessing.nodeSelector.kubernetes\\.azure\\.com/agentpool": "[parameters('gpuNodePool')]",
+      "telemetry.tenant": "[parameters('nebulyTenant')]"
+    },
+    "issuerSettings": {
+      "frontend.ingress.annotations.cert-manager\\.io/cluster-issuer": "[parameters('certManagerClusterIssuer')]",
+      "backend.ingress.annotations.cert-manager\\.io/cluster-issuer": "[parameters('certManagerClusterIssuer')]",
+      "auth.ingress.annotations.cert-manager\\.io/cluster-issuer": "[parameters('certManagerClusterIssuer')]",
+      "eventIngestion.ingress.annotations.cert-manager\\.io/cluster-issuer": "[parameters('certManagerClusterIssuer')]"
+    },
+    "remoteAccessSettings": {
+      "remoteAccess.enabled": "true"
+    },
+    "backupsSettings": {
+      "clickhouse.backups.enabled": "true",
+      "clickhouse.backups.remoteStorage": "azure_storage",
+      "clickhouse.backups.azure.storageAccountName": "[parameters('backupsStorageAccount')]",
+      "clickhouse.backups.azure.storageContainerName": "[parameters('backupsStorageContainer')]"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.KubernetesConfiguration/extensions",
+      "apiVersion": "2024-11-01",
+      "name": "[parameters('extensionResourceName')]",
+      "scope": "[parameters('clusterResourceId')]",
+      "plan": {
+        "name": "[variables('plan-name')]",
+        "publisher": "[variables('plan-publisher')]",
+        "product": "[variables('plan-offerID')]"
+      },
+      "properties": {
+        "extensionType": "[variables('clusterExtensionTypeName')]",
+        "autoUpgradeMinorVersion": false,
+        "releaseTrain": "[variables('releaseTrain')]",
+        "configurationSettings": "[union(variables('settings'), if(not(empty(parameters('certManagerClusterIssuer'))), variables('issuerSettings'), variables('noSettings')), if(parameters('remoteAccessEnabled'), variables('remoteAccessSettings'), variables('noSettings')), if(parameters('backupsEnabled'), variables('backupsSettings'), variables('noSettings')))]",
+        "configurationProtectedSettings": {
+          "auth.adminUserPassword": "[parameters('adminPassword')]",
+          "auth.postgresPassword": "[parameters('postgresPassword')]",
+          "analyticDatabase.password": "[parameters('postgresPassword')]",
+          "openAi.apiKey": "[parameters('openAiApiKey')]",
+          "aiModels.sync.source.clientSecret": "[parameters('modelsRegistryClientSecret')]",
+          "telemetry.apiKey": "[parameters('nebulyApiKey')]",
+          "clickhouse.auth.nebulyUser.password": "[parameters('clickhousePassword')]",
+          "clickhouse.auth.backupsUser.password": "[parameters('clickhousePassword')]",
+          "altinity-clickhouse-operator.secret.password": "[parameters('clickhousePassword')]",
+          "redis.auth.password": "[parameters('redisPassword')]",
+          "remoteAccess.apiToken": "[parameters('remoteAccessToken')]",
+          "clickhouse.backups.azure.storageAccountKey": "[parameters('backupsStorageKey')]"
+        }
+      }
+    }
+  ],
+  "outputs": {}
+}
