@@ -32,5 +32,5 @@
   "backupsEnabled": true,
   "backupsStorageAccount": "testbackups",
   "backupsStorageContainer": "test-backups",
-  "backupsStorageKey": "dGVzdC1iYWNrdXBzLWtleQ=="
+  "backupsStorageKey": "test-backups-key"
 }

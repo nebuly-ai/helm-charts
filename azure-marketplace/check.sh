@@ -66,7 +66,8 @@ amd64_problem() {
 		return
 	}
 	grep -q '"manifests"' <<<"$output" || output="$(docker manifest inspect -v "$1" 2>&1)"
-	tr -d '[:space:]' <<<"$output" | grep -qE '"architecture":"amd64","os":"linux"' || echo "$1: not available"
+	output="$(tr -d '[:space:]' <<<"$output")"
+	grep -qE '"architecture":"amd64","os":"linux"' <<<"$output" || echo "$1: not available"
 }
 
 values="$chart/values.yaml"
@@ -120,6 +121,7 @@ if [ "$skip_registry" = true ]; then
 	echo "skip  every image exists for linux/amd64"
 else
 	export -f amd64_problem
+	# shellcheck disable=SC2016 # $1 is for the inner shell
 	missing="$(xargs -P 8 -I{} bash -c 'amd64_problem "$1"' _ {} <"$tmp/listed")"
 	result "every image exists for linux/amd64" "$missing"
 fi

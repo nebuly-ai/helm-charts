@@ -147,7 +147,7 @@ for key in $(yq 'keys | .[]' "$here/images.yaml"); do
 		repository="$(yq ".$from.repository // \"\"" "$source_values")"
 		[ -n "$tag" ] || tag="$(yq ".$from.tag // \"\"" "$source_values")"
 	fi
-	[ -n "$repository" ] && [ -n "$tag" ] || fail "image $key has no repository or tag"
+	if [ -z "$repository" ] || [ -z "$tag" ]; then fail "image $key has no repository or tag"; fi
 	[ "$tag" != latest ] || fail "image $key uses the latest tag"
 	# Docker Hub short names.
 	case "$repository" in
