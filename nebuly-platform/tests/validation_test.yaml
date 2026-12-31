@@ -647,3 +647,38 @@ tests:
     set: {primaryProcessing.cronJob.concurrencyPolicy: forbid}
     asserts:
       - failedTemplate: {errorPattern: "primaryProcessing.cronJob.concurrencyPolicy"}
+
+  - it: rejects egress policies without network policies
+    set: {networkPolicy.egress.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "networkPolicy.egress.enabled\n  `egress.enabled` requires `networkPolicy.enabled` to be true"}
+
+  - it: rejects egress policies without external destinations
+    set: {networkPolicy.enabled: true, networkPolicy.egress.enabled: true}
+    asserts:
+      - failedTemplate: {errorPattern: "networkPolicy.egress.external\n  `egress.enabled` requires the allowed external destinations"}
+
+  - it: accepts egress policies with external destinations
+    set: {networkPolicy.enabled: true, networkPolicy.egress: {enabled: true, external: [{to: [{ipBlock: {cidr: 192.0.2.0/24}}]}]}}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: accepts egress policies with external destinations by component
+    set: {networkPolicy.enabled: true, networkPolicy.egress: {enabled: true, externalByComponent: {frontend: []}}}
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: rejects an unknown component in extraIngress
+    set: {networkPolicy.extraIngress: {backnd: []}}
+    asserts:
+      - failedTemplate: {errorPattern: "networkPolicy.extraIngress\n  unknown component \"backnd\""}
+
+  - it: rejects an unknown component in externalByComponent
+    set: {networkPolicy.egress.externalByComponent: {kafka: []}}
+    asserts:
+      - failedTemplate: {errorPattern: "networkPolicy.egress.externalByComponent\n  unknown component \"kafka\""}
+
+  - it: accepts the known components
+    set: {networkPolicy.extraIngress: {backend: []}, networkPolicy.egress.externalByComponent: {modelsSync: []}}
+    asserts:
+      - notFailedTemplate: {}

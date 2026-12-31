@@ -5,6 +5,7 @@ metadata:
   name: job-monitoring
   namespace: {{ include "nebuly-platform.namespace" . }}
   labels:
+    {{- include "monitoring.labels" . | nindent 4 }}
   annotations:
     {{- include "nebuly-platform.annotations" . | nindent 4 }}
 spec:
@@ -15,6 +16,7 @@ spec:
   jobTemplate:
     metadata:
       labels:
+        {{- include "monitoring.labels" . | nindent 8 }}
     spec:
       {{- with include "nebuly-platform.jobTtl" (dict "root" $ "job" .Values.monitoring.cronJob) }}
       {{- . | nindent 6 }}
@@ -28,8 +30,9 @@ spec:
             {{- . | nindent 14 }}
           {{- end }}
           labels:
+            {{- include "monitoring.labels" . | nindent 12 }}
             {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.monitoring.podLabels) }}
-            {{- . | nindent 14 }}
+            {{- . | nindent 12 }}
             {{- end }}
         spec:
           serviceAccountName: {{ .Values.serviceAccount.name }}

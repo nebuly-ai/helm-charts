@@ -1,6 +1,10 @@
 {{/* Compile all validation warnings into a single message and call fail. */}}
 {{- define "chart.validateValues" -}}
 {{- $messages := list -}}
+{{/* Network policies */}}
+{{- $messages = append $messages (include "chart.validateValues.networkPolicy.egress" .) -}}
+{{- $messages = append $messages (include "chart.validateValues.networkPolicy.keys" (dict "path" "networkPolicy.extraIngress" "rules" .Values.networkPolicy.extraIngress "root" .)) -}}
+{{- $messages = append $messages (include "chart.validateValues.networkPolicy.keys" (dict "path" "networkPolicy.egress.externalByComponent" "rules" .Values.networkPolicy.egress.externalByComponent "root" .)) -}}
 {{/* Frontend */}}
 {{- $messages = append $messages (include "chart.validateValues.frontend.rootUrl" .) -}}
 {{- $messages = append $messages (include "chart.validateValues.frontend.backendApiUrl" .) -}}
@@ -130,6 +134,30 @@ true
 {{- if empty .Values.auth.postgresServer  -}}
 values: auth.postgresServer
   `postgresServer` is required and should be a non-empty string
+{{- end -}}
+{{- end -}}
+
+{{/* Network policies validation. */}}
+{{- define "chart.validateValues.networkPolicy.egress" -}}
+{{- if and .Values.networkPolicy.egress.enabled (not .Values.networkPolicy.enabled) -}}
+values: networkPolicy.egress.enabled
+  `egress.enabled` requires `networkPolicy.enabled` to be true
+{{- end -}}
+{{- if and .Values.networkPolicy.egress.enabled (not .Values.networkPolicy.egress.external) (not .Values.networkPolicy.egress.externalByComponent) }}
+values: networkPolicy.egress.external
+  `egress.enabled` requires the allowed external destinations in `egress.external` or `egress.externalByComponent`
+{{- end -}}
+{{- end -}}
+
+{{/* An unknown key would be ignored. Params: path, rules, root. */}}
+{{- define "chart.validateValues.networkPolicy.keys" -}}
+{{- $keys := keys (include "networkPolicy.keys" .root | fromYaml) | sortAlpha -}}
+{{- $path := .path -}}
+{{- range $key, $_ := .rules -}}
+{{- if not (has $key $keys) }}
+values: {{ $path }}
+  unknown component "{{ $key }}". Allowed values: {{ join ", " $keys }}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
