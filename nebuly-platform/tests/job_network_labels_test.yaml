@@ -1,0 +1,33 @@
+suite: job pod network identities
+capabilities:
+  majorVersion: "1"
+  minorVersion: "36"
+values:
+  - ../ci/minimal-values.yaml
+templates:
+  - cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+  - primary-process-all_cronjob.yaml
+  - clean-topics_cronjob.yaml
+  - data-retention_cronjob.yaml
+tests:
+  - it: keeps cleanup out of the backend Service and Redis client selector
+    template: cleanup-clickhouse-sytem-log-tables_cronjob.yaml
+    set:
+      clickhouse.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-clickhouse-cleanup
+  - it: keeps processing pods out of the worker Service
+    templates:
+      - primary-process-all_cronjob.yaml
+      - clean-topics_cronjob.yaml
+      - data-retention_cronjob.yaml
+    set:
+      fullProcessing.enabled: false
+      reprocessing.cleanTopics.enabled: true
+      reprocessing.dataRetention.enabled: true
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: nebuly-processing-jobs

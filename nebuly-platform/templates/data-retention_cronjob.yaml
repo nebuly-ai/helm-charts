@@ -30,7 +30,7 @@ spec:
             {{- . | nindent 12 }}
           {{- end }}
           labels:
-            {{- include "ingestionWorker.labels" . | nindent 12 }}
+            {{- include "processingJob.labels" . | nindent 12 }}
             {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.ingestionWorker.podLabels) }}
             {{- . | nindent 12 }}
             {{- end }}

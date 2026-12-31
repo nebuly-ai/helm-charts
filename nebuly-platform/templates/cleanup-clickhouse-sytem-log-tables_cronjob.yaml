@@ -30,7 +30,7 @@ spec:
             {{- . | nindent 12 }}
           {{- end }}
           labels:
-            {{- include "backend.labels" . | nindent 12 }}
+            {{- include "clickhouseCleanup.labels" . | nindent 12 }}
             {{- with include "nebuly-platform.podLabels" (dict "root" $ "values" .Values.backend.podLabels) }}
             {{- . | nindent 12 }}
             {{- end }}

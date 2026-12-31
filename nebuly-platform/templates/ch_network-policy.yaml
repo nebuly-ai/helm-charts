@@ -1,0 +1,21 @@
+{{- if and .Values.networkPolicy.enabled .Values.clickhouse.enabled }}
+{{- /*
+ClickHouse accepts SQL from its clients and the operator, the backup jobs (REST API included) and
+every port from the other ClickHouse replicas (interserver 9009 included).
+*/}}
+{{- $clients := include "networkPolicy.callersPeer" (dict "root" . "target" "clickhouse") | fromYaml }}
+{{- $backups := include "networkPolicy.callersPeer" (dict "root" . "target" "clickhouseBackup") | fromYaml }}
+{{- $operator := include "networkPolicy.clickhouseOperatorPeer" . | fromYaml }}
+{{- $selector := dict "matchLabels" (include "networkPolicy.clickhouseLabels" . | fromYaml) }}
+{{- $rules := list
+  (dict "from" (list $clients $operator) "ports" (include "networkPolicy.clickhousePorts" . | fromYamlArray))
+  (dict "from" (list $backups) "ports" (include "networkPolicy.clickhouseBackupPorts" . | fromYamlArray))
+  (dict "from" (list (dict "podSelector" $selector)))
+}}
+{{- $egressRules := list (dict "to" (list (dict "podSelector" $selector))) }}
+{{- if .Values.clickhouse.keeper.enabled }}
+{{- $keeper := dict "podSelector" (dict "matchLabels" (include "networkPolicy.clickhouseKeeperLabels" . | fromYaml)) }}
+{{- $egressRules = append $egressRules (dict "to" (list $keeper) "ports" (list (dict "protocol" "TCP" "port" 2181))) }}
+{{- end }}
+{{- include "networkPolicy.render" (dict "root" . "name" (include "clickhouse.fullname" .) "key" "clickhouse" "podSelector" (toYaml $selector) "rules" (toYaml $rules) "egressRules" (toYaml $egressRules)) }}
+{{- end }}

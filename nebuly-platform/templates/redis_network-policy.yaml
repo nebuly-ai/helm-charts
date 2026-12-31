@@ -1,0 +1,5 @@
+{{- if and .Values.networkPolicy.enabled .Values.redis.enabled }}
+{{- $clients := include "networkPolicy.callersPeer" (dict "root" . "target" "redis") | fromYaml }}
+{{- $rules := list (dict "from" (list $clients) "ports" (list (dict "protocol" "TCP" "port" .Values.redis.service.port))) }}
+{{- include "networkPolicy.component" (dict "root" . "name" (include "redis.fullname" .) "key" "redis" "selectorLabels" (include "redis.selectorLabels" .) "rules" (toYaml $rules)) }}
+{{- end }}

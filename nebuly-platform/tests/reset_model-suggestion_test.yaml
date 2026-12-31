@@ -50,7 +50,7 @@ tests:
           value: Never
       - equal:
           path: spec.jobTemplate.spec.template.metadata.labels["app.kubernetes.io/component"]
-          value: nebuly-ingestion-worker
+          value: nebuly-processing-jobs
 
   - it: honours namespaceOverride
     set:
